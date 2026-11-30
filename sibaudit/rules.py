@@ -1682,6 +1682,54 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A041",
+        severity="HIGH",
+        title="ERC-4626 `deposit` return value ignored (no slippage check)",
+        rationale=(
+            "ERC-4626 `deposit` returns the shares minted for the assets paid. If that "
+            "result is discarded, the caller never checks they got enough shares, so a "
+            "donation or a same-block price change can mint far fewer shares than "
+            "expected. Capture the return value and require it to be at least a "
+            "caller-chosen minimum. `mint`, `withdraw`, and `redeem` have the same "
+            "shape and are flagged the same way."
+        ),
+        flagged=_sol(
+            """
+            interface IERC4626 {
+                function deposit(uint256 assets, address receiver)
+                    external
+                    returns (uint256 shares);
+            }
+
+            contract Depositor {
+                IERC4626 public vault;
+
+                function enter(uint256 assets) external {
+                    vault.deposit(assets, msg.sender);
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            interface IERC4626 {
+                function deposit(uint256 assets, address receiver)
+                    external
+                    returns (uint256 shares);
+            }
+
+            contract Depositor {
+                IERC4626 public vault;
+
+                function enter(uint256 assets, uint256 minShares) external {
+                    uint256 shares = vault.deposit(assets, msg.sender);
+                    require(shares >= minShares, "slippage");
+                }
+            }
+            """
+        ),
+    ),
 )
 
 _BY_CODE = {rule.code: rule for rule in RULES}

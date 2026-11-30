@@ -1778,3 +1778,52 @@ contract Seller {
     }
 }
 ```
+
+## A041: ERC-4626 `deposit` return value ignored (no slippage check)
+
+Severity: **HIGH**
+
+ERC-4626 `deposit` returns the shares minted for the assets paid. If that result is discarded, the caller never checks they got enough shares, so a donation or a same-block price change can mint far fewer shares than expected. Capture the return value and require it to be at least a caller-chosen minimum. `mint`, `withdraw`, and `redeem` have the same shape and are flagged the same way.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC4626 {
+    function deposit(uint256 assets, address receiver)
+        external
+        returns (uint256 shares);
+}
+
+contract Depositor {
+    IERC4626 public vault;
+
+    function enter(uint256 assets) external {
+        vault.deposit(assets, msg.sender);
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC4626 {
+    function deposit(uint256 assets, address receiver)
+        external
+        returns (uint256 shares);
+}
+
+contract Depositor {
+    IERC4626 public vault;
+
+    function enter(uint256 assets, uint256 minShares) external {
+        uint256 shares = vault.deposit(assets, msg.sender);
+        require(shares >= minShares, "slippage");
+    }
+}
+```

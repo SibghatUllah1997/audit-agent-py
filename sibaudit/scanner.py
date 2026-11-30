@@ -3779,6 +3779,70 @@ def _detect_floating_pragma(
         )
 
 
+
+ERC4626_TYPE = r"I?ERC4626\w*"
+ERC4626_TYPED_NAME_PATTERN = re.compile(
+    rf"\b{ERC4626_TYPE}(?:\s+(?:public|private|internal|immutable|constant|memory|calldata|storage))*"
+    r"\s+(?P<name>[A-Za-z_]\w*)\s*(?=[,;)=])"
+)
+ERC4626_CAST_PATTERN = re.compile(rf"^{ERC4626_TYPE}\s*\(")
+ERC4626_CALL_PATTERN = re.compile(
+    r"\.\s*(?P<method>deposit|mint|withdraw|redeem)\s*(?:\{[^}]*\})?\s*\(",
+    re.IGNORECASE,
+)
+ERC4626_ARG_COUNTS = {"deposit": 2, "mint": 2, "withdraw": 3, "redeem": 3}
+
+
+def _erc4626_names(lines: list[str]) -> set[str]:
+    """Names declared with an ERC-4626 type (IERC4626, ERC4626, ...)."""
+    text = _comment_stripped_source(lines)
+    return {match.group("name") for match in ERC4626_TYPED_NAME_PATTERN.finditer(text)}
+
+
+def _is_erc4626_receiver(receiver: str, vault_names: set[str]) -> bool:
+    receiver = receiver.strip()
+    return receiver in vault_names or bool(ERC4626_CAST_PATTERN.match(receiver))
+
+
+def _detect_unchecked_erc4626_return(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # deposit/mint/withdraw/redeem return the shares or assets actually
+    # moved. A bare call never checks that figure, so there is no slippage
+    # bound. Only IERC4626-typed receivers (or an IERC4626(...) cast) count,
+    # so unrelated mint/deposit helpers stay quiet.
+    vault_names = _erc4626_names(lines)
+    for start_line, end_line in _callable_spans(lines):
+        source = _span_source(lines, start_line, end_line)
+        for match in ERC4626_CALL_PATTERN.finditer(source):
+            method = match.group("method").lower()
+            close_end = _close_paren_end(source, match.end() - 1)
+            if close_end is None:
+                continue
+            args = _split_top_level_args(source[match.end() : close_end - 1])
+            if len(args) != ERC4626_ARG_COUNTS[method]:
+                continue
+            receiver_start = _receiver_start(source, match.start())
+            if not _is_erc4626_receiver(source[receiver_start : match.start()], vault_names):
+                continue
+            if not _is_bare_statement(source, receiver_start, close_end):
+                continue
+            line_no = start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A041",
+                severity="HIGH",
+                message=(
+                    f"ERC-4626 {method}() return value is ignored, so the shares or "
+                    "assets received are never checked. Require a caller-chosen minimum."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -3820,6 +3884,7 @@ _DETECTORS = (
     _detect_msg_value_in_loop,
     _detect_zero_deadline_swap,
     _detect_balance_of_this_as_received,
+    _detect_unchecked_erc4626_return,
 )
 
 

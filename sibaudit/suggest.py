@@ -338,6 +338,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "minimum from the caller or discount the quote.",
         (),
     ),
+    (
+        "A041",
+        "Capture the shares or assets ERC-4626 returns and require a caller-chosen minimum.",
+        (),
+    ),
 )
 
 
