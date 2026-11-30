@@ -4,6 +4,9 @@
 - Added rule A040 to flag Uniswap-style swaps that pass a same-transaction `getAmountsOut`, `getAmountOut`, or quoter result as `amountOutMin` / `amountInMax`. That quote already matches a price a sandwich can move, so it is not a slippage bound.
 - Aliases, V3 params literals, and `quote()` count too; a discounted quote or a caller-chosen minimum stays quiet.
 - Planned phase 7 on the roadmap and marked day 64 complete.
+- Added rule A041 to flag ERC-4626 `deposit`, `mint`, `withdraw`, and `redeem` calls that ignore the shares or assets returned, so there is no slippage check.
+- An assigned result that is never compared to a minimum counts too; a caller-chosen `require(shares >= minShares)` or a returned value stays quiet.
+- Marked day 65 complete on the roadmap.
 
 ## 2026-11-26
 - Added rule A039 to flag `balanceOf(address(this))` used as the amount just received after a token pull, which a donation can inflate.

@@ -392,3 +392,16 @@ def test_quoted_min_swap_is_documented_and_day_64_is_done() -> None:
         "`getAmountsOut` / `quote` as `amountOutMin`"
     ) in roadmap
 
+
+def test_ignored_erc4626_is_documented_and_day_65_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A041 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 2026-11-30" in changelog
+    assert "A041" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert (
+        "- [x] Day 65: Add rule A041: ERC-4626 `deposit` / `mint` / `withdraw` / "
+        "`redeem` return ignored (no slippage check)"
+    ) in roadmap
+

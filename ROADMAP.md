@@ -91,6 +91,7 @@ Spot-price oracles and payable-loop bugs. Same pace: one shippable step per day,
 
 # Phase 7
 
-Quoted-min swaps. Same pace: one shippable step per day, heuristic and dependency-free.
+Quoted-min swaps and vault slippage. Same pace: one shippable step per day, heuristic and dependency-free.
 
 - [x] Day 64: Add rule A040: Uniswap-style swap uses a same-transaction `getAmountsOut` / `quote` as `amountOutMin`
+- [x] Day 65: Add rule A041: ERC-4626 `deposit` / `mint` / `withdraw` / `redeem` return ignored (no slippage check)
