@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2026-11-30
+- Added rule A042 to flag an ERC-20 `approve` to a non-zero amount that is followed by a call on the spender, with no `approve(spender, 0)` for that token and spender. USDT-style tokens revert while any allowance is left, so one leftover can block that path for good.
+- A zero reset before the approve or after the call stays quiet, and so do plain allowance setters and SafeERC20 `forceApprove`.
+- Planned phase 8 on the roadmap (days 66-69) and marked day 66 complete.
 - Added rule A040 to flag Uniswap-style swaps that pass a same-transaction `getAmountsOut`, `getAmountOut`, or quoter result as `amountOutMin` / `amountInMax`. That quote already matches a price a sandwich can move, so it is not a slippage bound.
 - Aliases, V3 params literals, and `quote()` count too; a discounted quote or a caller-chosen minimum stays quiet.
 - Planned phase 7 on the roadmap and marked day 64 complete.

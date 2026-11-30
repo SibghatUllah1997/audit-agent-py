@@ -405,3 +405,15 @@ def test_ignored_erc4626_is_documented_and_day_65_is_done() -> None:
         "`redeem` return ignored (no slippage check)"
     ) in roadmap
 
+
+def test_approve_zero_reset_is_documented_and_day_66_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A042 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A042" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "# Phase 8" in roadmap
+    assert (
+        "- [x] Day 66: Add rule A042: ERC-20 `approve` to a non-zero amount without "
+        "resetting to 0 first (USDT-style tokens revert)"
+    ) in roadmap
