@@ -2679,6 +2679,55 @@ def _name_is_compared(text: str, name: str) -> bool:
     return bool(pattern.search(text))
 
 
+# Relational ops only: ``==`` / ``!=`` are not a slippage bound, and
+# ``>>`` / ``<<`` are shifts, not comparisons.
+_BOUND_AFTER_FMT = (
+    r"(?<![A-Za-z0-9_]){name}(?![A-Za-z0-9_])\s*(?:>=|<=|>(?!>)|<(?!<))"
+)
+_BOUND_BEFORE_FMT = (
+    r"(?:>=|<=|>(?!>)|<(?!<))\s*(?<![A-Za-z0-9_]){name}(?![A-Za-z0-9_])"
+)
+_RETURN_NAME_FMT = r"\breturn\s+{name}\s*;"
+
+
+def _expr_is_bounded(text: str, start: int, end: int) -> bool:
+    """True if ``text[start:end]`` is compared with ``>``, ``>=``, ``<``, or ``<=``."""
+    i = end
+    n = len(text)
+    while i < n and text[i] in WS_CHARS:
+        i += 1
+    if text.startswith(">=", i) or text.startswith("<=", i):
+        return True
+    if i < n and text[i] == ">" and not text.startswith(">>", i):
+        return True
+    if i < n and text[i] == "<" and not text.startswith("<<", i):
+        return True
+    i = start
+    while i > 0 and text[i - 1] in WS_CHARS:
+        i -= 1
+    if i >= 2 and text[i - 2 : i] in (">=", "<="):
+        return True
+    if i >= 1 and text[i - 1] in "><":
+        # already consumed a doubled shift if the previous char matches
+        if i >= 2 and text[i - 2] == text[i - 1]:
+            return False
+        return True
+    return False
+
+
+def _name_is_bounded(text: str, name: str) -> bool:
+    """True if ``name`` is compared with a relational operator in ``text``."""
+    escaped = re.escape(name)
+    after = re.compile(_BOUND_AFTER_FMT.format(name=escaped))
+    before = re.compile(_BOUND_BEFORE_FMT.format(name=escaped))
+    return bool(after.search(text) or before.search(text))
+
+
+def _name_is_returned(text: str, name: str) -> bool:
+    """True if ``name`` is returned as a bare value in ``text``."""
+    return bool(re.search(_RETURN_NAME_FMT.format(name=re.escape(name)), text))
+
+
 def _assigned_name_before(text: str, call_start: int) -> str | None:
     """Variable assigned from the expression that starts at ``call_start``, if any."""
     match = ASSIGN_NAME_BEFORE_CALL_PATTERN.search(text[:call_start])
@@ -3808,9 +3857,10 @@ def _detect_unchecked_erc4626_return(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
     # deposit/mint/withdraw/redeem return the shares or assets actually
-    # moved. A bare call never checks that figure, so there is no slippage
-    # bound. Only IERC4626-typed receivers (or an IERC4626(...) cast) count,
-    # so unrelated mint/deposit helpers stay quiet.
+    # moved. A bare call, or a result that is never compared to a minimum,
+    # has no slippage bound. Returning the value is left alone — the caller
+    # may check it. Only IERC4626-typed receivers (or an IERC4626(...)
+    # cast) count, so unrelated mint/deposit helpers stay quiet.
     vault_names = _erc4626_names(lines)
     for start_line, end_line in _callable_spans(lines):
         source = _span_source(lines, start_line, end_line)
@@ -3825,8 +3875,16 @@ def _detect_unchecked_erc4626_return(
             receiver_start = _receiver_start(source, match.start())
             if not _is_erc4626_receiver(source[receiver_start : match.start()], vault_names):
                 continue
-            if not _is_bare_statement(source, receiver_start, close_end):
+            if _expr_is_bounded(source, receiver_start, close_end):
                 continue
+            name = _assigned_name_before(source, receiver_start)
+            if name and (
+                _name_is_bounded(source[close_end:], name)
+                or _name_is_returned(source[close_end:], name)
+            ):
+                continue
+            # Bare statements, unused assignments, and uses like
+            # credit += vault.deposit(...) all lack a min check.
             line_no = start_line + source[: match.start()].count("\n")
             if ignore_next_lines and line_no in ignore_next_lines:
                 continue
