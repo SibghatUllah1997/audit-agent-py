@@ -343,6 +343,12 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Capture the shares or assets ERC-4626 returns and require a caller-chosen minimum.",
         (),
     ),
+    (
+        "A042",
+        "Approve 0 before the new amount (or reset to 0 after the call), or use "
+        "SafeERC20 forceApprove.",
+        (),
+    ),
 )
 
 

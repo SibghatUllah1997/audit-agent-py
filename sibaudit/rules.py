@@ -1730,6 +1730,83 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A042",
+        severity="MEDIUM",
+        title="ERC-20 `approve` to a non-zero amount without resetting to 0 first",
+        rationale=(
+            "USDT and a few other tokens revert `approve` when the current allowance is "
+            "not zero. A contract that approves a router and then calls it can be left "
+            "with a small leftover allowance if the router pulls less than approved, and "
+            "from then on every approve for that pair reverts. Approve 0 first, reset to "
+            "0 after the call, or use SafeERC20 `forceApprove`."
+        ),
+        flagged=_sol(
+            """
+            interface IERC20 {
+                function approve(address spender, uint256 amount) external returns (bool);
+            }
+
+            interface IRouter {
+                function swapExactTokensForTokens(
+                    uint256 amountIn,
+                    uint256 amountOutMin,
+                    address[] calldata path,
+                    address to,
+                    uint256 deadline
+                ) external returns (uint256[] memory amounts);
+            }
+
+            contract Zapper {
+                IERC20 public token;
+                IRouter public router;
+
+                function zap(
+                    uint256 amountIn,
+                    uint256 minOut,
+                    address[] calldata path,
+                    uint256 deadline
+                ) external {
+                    require(token.approve(address(router), amountIn), "approve failed");
+                    router.swapExactTokensForTokens(amountIn, minOut, path, msg.sender, deadline);
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            interface IERC20 {
+                function approve(address spender, uint256 amount) external returns (bool);
+            }
+
+            interface IRouter {
+                function swapExactTokensForTokens(
+                    uint256 amountIn,
+                    uint256 amountOutMin,
+                    address[] calldata path,
+                    address to,
+                    uint256 deadline
+                ) external returns (uint256[] memory amounts);
+            }
+
+            contract Zapper {
+                IERC20 public token;
+                IRouter public router;
+
+                function zap(
+                    uint256 amountIn,
+                    uint256 minOut,
+                    address[] calldata path,
+                    uint256 deadline
+                ) external {
+                    require(token.approve(address(router), 0), "reset failed");
+                    require(token.approve(address(router), amountIn), "approve failed");
+                    router.swapExactTokensForTokens(amountIn, minOut, path, msg.sender, deadline);
+                }
+            }
+            """
+        ),
+    ),
 )
 
 _BY_CODE = {rule.code: rule for rule in RULES}

@@ -95,3 +95,12 @@ Quoted-min swaps and vault slippage. Same pace: one shippable step per day, heur
 
 - [x] Day 64: Add rule A040: Uniswap-style swap uses a same-transaction `getAmountsOut` / `quote` as `amountOutMin`
 - [x] Day 65: Add rule A041: ERC-4626 `deposit` / `mint` / `withdraw` / `redeem` return ignored (no slippage check)
+
+# Phase 8
+
+Token quirks and faster CI feedback. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 66: Add rule A042: ERC-20 `approve` to a non-zero amount without resetting to 0 first (USDT-style tokens revert)
+- [ ] Day 67: Add rule A043: ERC-721 `_mint` / `transferFrom` to an arbitrary receiver instead of `_safeMint` / `safeTransferFrom`
+- [ ] Day 68: Add `--format gitlab` (Code Quality JSON) so findings show up in GitLab merge request widgets
+- [ ] Day 69: Add `--timings` to print per-rule detector time to stderr, to spot slow rules on large repos
