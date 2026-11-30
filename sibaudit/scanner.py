@@ -3901,6 +3901,104 @@ def _detect_unchecked_erc4626_return(
             )
 
 
+ADDRESS_WRAP_PATTERN = re.compile(r"^address\s*\(\s*(?P<name>[A-Za-z_]\w*)\s*\)$")
+
+
+def _spender_ident(spender: str) -> str | None:
+    """Plain name behind an approve spender (``router`` or ``address(router)``)."""
+    spender = _unwrap_parens(spender)
+    match = ADDRESS_WRAP_PATTERN.match(spender)
+    if match:
+        spender = match.group("name")
+    if not SIMPLE_NAME_PATTERN.fullmatch(spender) or spender == "this":
+        return None
+    return spender
+
+
+def _spender_is_called(text: str, name: str) -> bool:
+    """True if ``text`` calls a method on ``name`` (``name.f(`` or ``I(name).f(``)."""
+    escaped = re.escape(name)
+    pattern = re.compile(
+        rf"(?:(?<![\w.]){escaped}|\(\s*{escaped}\s*\))\s*\.\s*[A-Za-z_]\w*\s*(?:\{{[^}}]*\}})?\s*\("
+    )
+    return bool(pattern.search(text))
+
+
+def _zero_approves(
+    source: str, token_names: set[str]
+) -> list[tuple[int, str, str]]:
+    """(offset, token, spender) for every ``token.approve(spender, 0)`` in ``source``."""
+    resets = []
+    for match in ERC20_CALL_PATTERN.finditer(source):
+        if match.group("method") != "approve":
+            continue
+        close_end = _close_paren_end(source, match.end() - 1)
+        if close_end is None:
+            continue
+        args = _split_top_level_args(source[match.end() : close_end - 1])
+        if len(args) != 2 or not _is_zero_amount(args[1]):
+            continue
+        receiver_start = _receiver_start(source, match.start())
+        receiver = source[receiver_start : match.start()]
+        if not _is_erc20_receiver(receiver, token_names):
+            continue
+        spender = _spender_ident(args[0])
+        if spender:
+            resets.append((match.start(), _compact_ident(receiver), spender))
+    return resets
+
+
+def _detect_approve_without_zero_reset(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # USDT and a few other tokens revert approve() when the current allowance
+    # is non-zero. Approving a router and then calling it can leave a small
+    # leftover allowance (the router pulled less), and the next approve on the
+    # same pair reverts forever. Only approve-then-call flows count, so a
+    # plain allowance setter stays quiet.
+    token_names = _erc20_names(lines)
+    for start_line, end_line in _callable_spans(lines):
+        source = _span_source(lines, start_line, end_line)
+        resets = _zero_approves(source, token_names)
+        for match in ERC20_CALL_PATTERN.finditer(source):
+            if match.group("method") != "approve":
+                continue
+            close_end = _close_paren_end(source, match.end() - 1)
+            if close_end is None:
+                continue
+            args = _split_top_level_args(source[match.end() : close_end - 1])
+            if len(args) != 2 or _is_zero_amount(args[1]):
+                continue
+            receiver_start = _receiver_start(source, match.start())
+            receiver = source[receiver_start : match.start()]
+            if not _is_erc20_receiver(receiver, token_names):
+                continue
+            spender = _spender_ident(args[0])
+            if spender is None or not _spender_is_called(source[close_end:], spender):
+                continue
+            token = _compact_ident(receiver)
+            if any(
+                offset < match.start() and reset_token == token and reset_spender == spender
+                for offset, reset_token, reset_spender in resets
+            ):
+                continue
+            line_no = start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A042",
+                severity="MEDIUM",
+                message=(
+                    "ERC-20 approve() to a non-zero amount before calling the spender, "
+                    "with no approve(spender, 0) first; USDT-style tokens revert once a "
+                    "leftover allowance remains. Reset to 0 first or use forceApprove."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -3943,6 +4041,7 @@ _DETECTORS = (
     _detect_zero_deadline_swap,
     _detect_balance_of_this_as_received,
     _detect_unchecked_erc4626_return,
+    _detect_approve_without_zero_reset,
 )
 
 

@@ -54,6 +54,7 @@ Rules
 | A039 | HIGH     | `balanceOf(address(this))` used as the amount received after a transfer |
 | A040 | HIGH     | Uniswap-style swap uses a same-transaction quote as `amountOutMin` |
 | A041 | HIGH     | ERC-4626 `deposit` return value ignored (no slippage check) |
+| A042 | MEDIUM   | ERC-20 `approve` to a non-zero amount without resetting to 0 first |
 
 Install
 - Python 3.11+
