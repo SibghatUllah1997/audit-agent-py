@@ -3955,7 +3955,8 @@ def _detect_approve_without_zero_reset(
     # is non-zero. Approving a router and then calling it can leave a small
     # leftover allowance (the router pulled less), and the next approve on the
     # same pair reverts forever. Only approve-then-call flows count, so a
-    # plain allowance setter stays quiet.
+    # plain allowance setter stays quiet; a zero approve on the same token
+    # and spender anywhere in the function (before or after) is enough.
     token_names = _erc20_names(lines)
     for start_line, end_line in _callable_spans(lines):
         source = _span_source(lines, start_line, end_line)
@@ -3977,8 +3978,10 @@ def _detect_approve_without_zero_reset(
             if spender is None or not _spender_is_called(source[close_end:], spender):
                 continue
             token = _compact_ident(receiver)
+            # A reset before the approve, or one after the spender call that
+            # clears whatever it left, both keep the next approve safe.
             if any(
-                offset < match.start() and reset_token == token and reset_spender == spender
+                offset != match.start() and reset_token == token and reset_spender == spender
                 for offset, reset_token, reset_spender in resets
             ):
                 continue
