@@ -412,3 +412,17 @@ contract QuotedMinSwap {
         );
     }
 }
+
+// A bare ERC-4626 deposit never checks the shares minted, so there is no slippage bound.
+interface IERC4626 {
+    function deposit(uint256 assets, address receiver) external returns (uint256 shares);
+}
+
+contract IgnoredVaultDeposit {
+    IERC4626 public vault;
+
+    function enter(uint256 assets) external {
+        // A041
+        vault.deposit(assets, msg.sender);
+    }
+}

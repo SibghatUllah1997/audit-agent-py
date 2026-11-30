@@ -122,6 +122,7 @@ Example output (real):
 /workspace/examples/Vulnerable.sol:364: A038 Uniswap-style swap passes deadline 0, which is already expired, so the router always reverts. Pass a real deadline the caller chose.
 /workspace/examples/Vulnerable.sol:381: A039 balanceOf(address(this)) is used as the amount received after a transferFrom; a donation can inflate it. Use the pulled amount or the balance delta.
 /workspace/examples/Vulnerable.sol:406: A040 Uniswap-style swap uses a same-transaction getAmountsOut/quote as amountOutMin, so a sandwich can move the price and still clear the minimum. Apply slippage or take the minimum from the caller.
+/workspace/examples/Vulnerable.sol:426: A041 ERC-4626 deposit() return value is ignored, so the shares or assets received are never checked. Require a caller-chosen minimum.
 ```
 
 Notes

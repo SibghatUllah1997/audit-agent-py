@@ -229,3 +229,12 @@ def test_sample_contract_flags_quoted_min_swap() -> None:
     assert "amountOutMin" in swaps[0].message
     assert swaps[0].severity == "HIGH"
 
+
+def test_sample_contract_flags_ignored_erc4626_deposit() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    vaults = [f for f in findings if f.code == "A041"]
+    assert len(vaults) == 1
+    assert "vault.deposit(assets, msg.sender)" in vaults[0].line_text
+    assert "deposit()" in vaults[0].message
+    assert vaults[0].severity == "HIGH"
+
