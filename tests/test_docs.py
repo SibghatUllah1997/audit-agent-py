@@ -377,3 +377,18 @@ def test_balance_of_this_is_documented_and_day_63_is_done() -> None:
         "- [x] Day 63: Add rule A039: `balanceOf(address(this))` used as the "
         "amount received after a transfer"
     ) in roadmap
+
+
+def test_quoted_min_swap_is_documented_and_day_64_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A040 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 2026-11-30" in changelog
+    assert "A040" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "# Phase 7" in roadmap
+    assert (
+        "- [x] Day 64: Add rule A040: Uniswap-style swap uses a same-transaction "
+        "`getAmountsOut` / `quote` as `amountOutMin`"
+    ) in roadmap
+

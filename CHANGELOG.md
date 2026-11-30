@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30
+- Added rule A040 to flag Uniswap-style swaps that pass a same-transaction `getAmountsOut`, `getAmountOut`, or quoter result as `amountOutMin` / `amountInMax`. That quote already matches a price a sandwich can move, so it is not a slippage bound.
+- Aliases, V3 params literals, and `quote()` count too; a discounted quote or a caller-chosen minimum stays quiet.
+- Planned phase 7 on the roadmap and marked day 64 complete.
+
 ## 2026-11-26
 - Added rule A039 to flag `balanceOf(address(this))` used as the amount just received after a token pull, which a donation can inflate.
 - `safeTransferFrom` and `balanceOf(this)` count too; a before/after snapshot that is subtracted stays quiet.

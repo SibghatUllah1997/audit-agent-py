@@ -88,3 +88,9 @@ Spot-price oracles and payable-loop bugs. Same pace: one shippable step per day,
 - [x] Day 61: Add rule A037: `msg.value` read inside a loop
 - [x] Day 62: Add rule A038: Uniswap-style swap with `deadline` of 0
 - [x] Day 63: Add rule A039: `balanceOf(address(this))` used as the amount received after a transfer
+
+# Phase 7
+
+Quoted-min swaps. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 64: Add rule A040: Uniswap-style swap uses a same-transaction `getAmountsOut` / `quote` as `amountOutMin`
