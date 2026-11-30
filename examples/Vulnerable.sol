@@ -426,3 +426,19 @@ contract IgnoredVaultDeposit {
         vault.deposit(assets, msg.sender);
     }
 }
+
+// Approving a router and calling it can leave a leftover allowance; USDT then reverts the next approve.
+interface IZapRouter {
+    function swap(uint256 amountIn, uint256 minOut) external returns (uint256);
+}
+
+contract ApproveWithoutReset {
+    IERC20 public token;
+    IZapRouter public router;
+
+    function zap(uint256 amountIn, uint256 minOut) external {
+        // A042
+        require(token.approve(address(router), amountIn), "approve failed");
+        router.swap(amountIn, minOut);
+    }
+}

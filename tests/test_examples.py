@@ -238,3 +238,10 @@ def test_sample_contract_flags_ignored_erc4626_deposit() -> None:
     assert "deposit()" in vaults[0].message
     assert vaults[0].severity == "HIGH"
 
+
+def test_sample_contract_flags_approve_without_zero_reset() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    approves = [f for f in findings if f.code == "A042"]
+    assert len(approves) == 1
+    assert "token.approve(address(router), amountIn)" in approves[0].line_text
+    assert approves[0].severity == "MEDIUM"
