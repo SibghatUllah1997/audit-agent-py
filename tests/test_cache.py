@@ -35,9 +35,9 @@ def _count_detector_runs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     seen: list[Path] = []
     real = scanner.scan_source
 
-    def spy(content: str, file_path: Path):
+    def spy(content: str, file_path: Path, *args, **kwargs):
         seen.append(file_path)
-        return real(content, file_path)
+        return real(content, file_path, *args, **kwargs)
 
     monkeypatch.setattr(scanner, "scan_source", spy)
     return seen
