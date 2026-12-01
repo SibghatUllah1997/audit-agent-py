@@ -25,12 +25,13 @@ from .filters import (
     parse_severity,
     should_fail,
 )
+from .gitlab import format_gitlab
 from .junit import format_junit
 from .markdown import format_markdown
 from .report import format_github_annotations, format_html, format_summary
 from .rules import format_explain, format_rule_list, get_rule
 from .sarif import format_sarif
-from .scanner import Finding, scan_paths
+from .scanner import Finding, format_timings, scan_paths
 from .suggest import (
     DEFAULT_LOCAL_URL,
     LocalModelSuggester,
@@ -58,14 +59,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--format",
-        choices=["text", "json", "summary", "github", "sarif", "markdown", "junit"],
+        choices=["text", "json", "summary", "github", "sarif", "markdown", "junit", "gitlab"],
         default="text",
         help=(
             "Output format: 'text' (default), 'json' (newline-delimited objects), "
             "'summary', 'github' (Actions workflow annotations), 'sarif' "
             "(SARIF 2.1.0 for code scanning upload), 'markdown' (PR comment or "
-            "job summary, grouped by severity), or 'junit' (JUnit XML for CI "
-            "test reports)."
+            "job summary, grouped by severity), 'junit' (JUnit XML for CI "
+            "test reports), or 'gitlab' (GitLab Code Quality JSON for merge "
+            "request widgets)."
         ),
     )
     parser.add_argument(
@@ -242,6 +244,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=None,
         help="Loopback URL of the local model server (default: http://127.0.0.1:11434).",
     )
+    parser.add_argument(
+        "--timings",
+        action="store_true",
+        help=(
+            "Print per-rule detector time to stderr after the scan, to spot slow "
+            "rules on large repos. Cached files are not included."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -269,7 +279,12 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(2)
     cache_name = ns.cache or os.environ.get("SIBAUDIT_CACHE")
     cache = ScanCache.load(Path(cache_name)) if cache_name and cache_name.strip() else None
-    findings = scan_paths(scan_roots, include=ns.include, exclude=ns.exclude, cache=cache)
+    timings: dict[str, float] | None = {} if ns.timings else None
+    findings = scan_paths(
+        scan_roots, include=ns.include, exclude=ns.exclude, cache=cache, timings=timings
+    )
+    if timings is not None:
+        print(format_timings(timings), file=sys.stderr)
     if cache is not None:
         try:
             cache.save()
@@ -437,6 +452,9 @@ def _write_findings(findings: list[Finding], fmt: str, out: io.TextIOBase) -> No
         return
     if fmt == "junit":
         out.write(format_junit(findings))
+        return
+    if fmt == "gitlab":
+        out.write(format_gitlab(findings))
         return
     if fmt == "summary":
         print(format_summary(findings), file=out)
