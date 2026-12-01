@@ -417,3 +417,28 @@ def test_approve_zero_reset_is_documented_and_day_66_is_done() -> None:
         "- [x] Day 66: Add rule A042: ERC-20 `approve` to a non-zero amount without "
         "resetting to 0 first (USDT-style tokens revert)"
     ) in roadmap
+
+
+def test_unsafe_erc721_is_documented_and_days_67_69_are_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A043 | HIGH" in text
+    assert "--format gitlab" in text
+    assert "--timings" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 2026-12-01" in changelog
+    assert "A043" in changelog
+    assert "gitlab" in changelog
+    assert "--timings" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert (
+        "- [x] Day 67: Add rule A043: ERC-721 `_mint` / `transferFrom` to an "
+        "arbitrary receiver instead of `_safeMint` / `safeTransferFrom`"
+    ) in roadmap
+    assert (
+        "- [x] Day 68: Add `--format gitlab` (Code Quality JSON) so findings "
+        "show up in GitLab merge request widgets"
+    ) in roadmap
+    assert (
+        "- [x] Day 69: Add `--timings` to print per-rule detector time to "
+        "stderr, to spot slow rules on large repos"
+    ) in roadmap

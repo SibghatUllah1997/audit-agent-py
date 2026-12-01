@@ -1906,3 +1906,42 @@ contract Zapper {
     }
 }
 ```
+
+## A043: ERC-721 `_mint` / `transferFrom` to an arbitrary receiver
+
+Severity: **HIGH**
+
+ERC-721 `_mint` and `transferFrom` deliver a token without calling `onERC721Received` on a contract receiver. If that contract cannot transfer the token back out, the NFT is stuck. Use `_safeMint` or `safeTransferFrom` so a receiver that cannot handle the token causes a revert. This check only runs on files that already look like ERC-721, so an ERC-20 `_mint` stays quiet.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Nft {
+    function tokenURI(uint256 id) external view returns (string memory);
+
+    function mint(address to, uint256 id) external {
+        _mint(to, id);
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Nft {
+    address public immutable owner = msg.sender;
+
+    function tokenURI(uint256 id) external view returns (string memory);
+
+    function mint(address to, uint256 id) external {
+        require(msg.sender == owner, "owner");
+        _safeMint(to, id);
+    }
+}
+```

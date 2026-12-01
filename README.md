@@ -55,6 +55,7 @@ Rules
 | A040 | HIGH     | Uniswap-style swap uses a same-transaction quote as `amountOutMin` |
 | A041 | HIGH     | ERC-4626 `deposit` return value ignored (no slippage check) |
 | A042 | MEDIUM   | ERC-20 `approve` to a non-zero amount without resetting to 0 first |
+| A043 | HIGH     | ERC-721 `_mint` / `transferFrom` instead of `_safeMint` / `safeTransferFrom` |
 
 Install
 - Python 3.11+
@@ -125,12 +126,14 @@ Example output (real):
 /workspace/examples/Vulnerable.sol:406: A040 Uniswap-style swap uses a same-transaction getAmountsOut/quote as amountOutMin, so a sandwich can move the price and still clear the minimum. Apply slippage or take the minimum from the caller.
 /workspace/examples/Vulnerable.sol:426: A041 ERC-4626 deposit() return value is ignored, so the shares or assets received are never checked. Require a caller-chosen minimum.
 /workspace/examples/Vulnerable.sol:441: A042 ERC-20 approve() to a non-zero amount before calling the spender, with no approve(spender, 0) first; USDT-style tokens revert once a leftover allowance remains. Reset to 0 first or use forceApprove.
+/workspace/examples/Vulnerable.sol:457: A043 ERC-721 _mint() sends to an arbitrary receiver; a contract without onERC721Received will be unable to recover the token. Use _safeMint() or safeTransferFrom().
 ```
 
 Notes
 - Text output format is `path:line: CODE message`, followed by a counts summary.
 - `--format summary` prints only the counts. `--format json` stays machine-readable (no summary footer).
 - `--format github` prints GitHub Actions workflow commands so findings become inline annotations.
+- `--format gitlab` prints GitLab Code Quality JSON so findings show up in merge request widgets.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
 - Exit code is 1 when findings exist, else 0.
@@ -397,6 +400,22 @@ JUnit for CI test reports
 
 ```bash
 python3 -m sibaudit --format junit --output sibaudit-junit.xml .
+```
+
+GitLab Code Quality
+
+`--format gitlab` prints a GitLab Code Quality report (an array of issues) so findings show up in merge request widgets. CRITICAL and HIGH map to `critical` and `major`, MEDIUM also to `major`, and LOW to `minor`. Each issue has a stable `fingerprint` from the path, rule, and source line.
+
+```bash
+python3 -m sibaudit --format gitlab --output gl-code-quality-report.json path/to/contracts
+```
+
+Per-rule timings
+
+`--timings` prints how long each detector took to stderr after the scan, so a slow rule is easy to spot on a large repo. Cached files are not timed.
+
+```bash
+python3 -m sibaudit --timings path/to/contracts
 ```
 
 - Paths are relative to the current directory. Source text is XML-escaped, so a `<` in code cannot break the report.
