@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01
+- Added rule A043 to flag ERC-721 `_mint` or `transferFrom` to an arbitrary receiver instead of `_safeMint` / `safeTransferFrom`. A contract that cannot implement `onERC721Received` would never recover the token.
+- Added `--format gitlab` so findings can show up in GitLab merge request widgets as a Code Quality report.
+- Added `--timings` to print per-rule detector time to stderr after a scan.
+- Marked days 67, 68, and 69 complete on the roadmap.
+
 ## 2026-11-30
 - Added rule A042 to flag an ERC-20 `approve` to a non-zero amount that is followed by a call on the spender, with no `approve(spender, 0)` for that token and spender. USDT-style tokens revert while any allowance is left, so one leftover can block that path for good.
 - A zero reset before the approve or after the call stays quiet, and so do plain allowance setters and SafeERC20 `forceApprove`.
