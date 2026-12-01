@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 import tomllib
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
@@ -4002,6 +4003,74 @@ def _detect_approve_without_zero_reset(
             )
 
 
+
+def _erc721_markers() -> tuple[str, ...]:
+    return (
+        "tokenURI",
+        "ownerOf(",
+        "setApprovalForAll",
+        "getApproved(",
+        "isApprovedForAll",
+        "IERC721",
+        "ERC721",
+        "safeTransferFrom",
+        "_safeMint",
+    )
+
+
+def _contract_looks_like_erc721(lines: list[str], info: _ContractInfo) -> bool:
+    """True when this contract, not the rest of the file, looks like ERC-721."""
+    if any("721" in base for base in info.bases):
+        return True
+    text = "\n".join(_code_only_lines(lines[info.start_line - 1 : info.end_line]))
+    return any(marker in text for marker in _erc721_markers())
+
+
+def _preceded_by_function(source: str, offset: int) -> bool:
+    """True when this call is a function header, not a use site."""
+    return bool(re.search(r"\bfunction\s+$", source[:offset]))
+
+
+_UNSAFE_ERC721_MINT = re.compile(r"(?<![\w])_mint\s*\(")
+_UNSAFE_ERC721_TRANSFER = re.compile(r"(?<![\w])transferFrom\s*\(")
+
+
+def _detect_unsafe_erc721_transfer(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A contract that `_mint`s or `transferFrom`s an NFT to an arbitrary
+    # receiver can send the token to a contract with no onERC721Received,
+    # and the token is then stuck. `_safeMint` / `safeTransferFrom` stay
+    # quiet, as do ERC-20 `_mint` or `transferFrom` in a neighbouring
+    # contract in the same file.
+    for info in _iter_contracts(lines):
+        if not _contract_looks_like_erc721(lines, info):
+            continue
+        source = "\n".join(_code_only_lines(lines[info.start_line - 1 : info.end_line]))
+        for pattern, kind in (
+            (_UNSAFE_ERC721_MINT, "_mint()"),
+            (_UNSAFE_ERC721_TRANSFER, "transferFrom()"),
+        ):
+            for match in pattern.finditer(source):
+                if _preceded_by_function(source, match.start()):
+                    continue
+                line_no = info.start_line + source[: match.start()].count("\n")
+                if ignore_next_lines and line_no in ignore_next_lines:
+                    continue
+                raw = lines[line_no - 1].rstrip() if 0 < line_no <= len(lines) else ""
+                yield Finding(
+                    file_path=file_path,
+                    line_number=line_no,
+                    code="A043",
+                    severity="HIGH",
+                    message=(
+                        f"ERC-721 {kind} sends to an arbitrary receiver; a contract without "
+                        "onERC721Received will be unable to recover the token. Use "
+                        "_safeMint() or safeTransferFrom()."
+                    ),
+                    line_text=raw,
+                )
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4045,7 +4114,65 @@ _DETECTORS = (
     _detect_balance_of_this_as_received,
     _detect_unchecked_erc4626_return,
     _detect_approve_without_zero_reset,
+    _detect_unsafe_erc721_transfer,
 )
+
+
+
+_DETECTOR_CODE = {
+    _detect_tx_origin: "A001",
+    _detect_tx_origin_auth_comparison: "A014",
+    _detect_unchecked_low_level_call: "A002",
+    _detect_delegatecall_usage: "A003",
+    _detect_selfdestruct_or_suicide: "A004",
+    _detect_state_var_shadowing: "A005",
+    _detect_block_timestamp_usage: "A006",
+    _detect_pre_08_unchecked_arithmetic: "A007",
+    _detect_reentrancy_prone_calls: "A008",
+    _detect_missing_access_control: "A009",
+    _detect_tx_gasprice_usage: "A010",
+    _detect_assert_misuse: "A011",
+    _detect_events_missing_critical_params: "A012",
+    _detect_blockhash_misuse: "A013",
+    _detect_uninitialized_address: "A015",
+    _detect_missing_zero_address_check: "A016",
+    _detect_magic_numbers: "A017",
+    _detect_constructor_external_calls: "A018",
+    _detect_payable_without_withdraw: "A019",
+    _detect_incorrect_only_owner: "A020",
+    _detect_ecrecover_without_signer_check: "A021",
+    _detect_stipend_ether_send: "A022",
+    _detect_encode_packed_collision: "A024",
+    _detect_upgradeable_initializer: "A025",
+    _detect_signature_replay: "A026",
+    _detect_extcodesize_eoa_check: "A027",
+    _detect_floating_pragma: "A023",
+    _detect_unchecked_erc20_return: "A028",
+    _detect_unlimited_erc20_approve: "A030",
+    _detect_unbounded_storage_loop: "A029",
+    _detect_prevrandao_randomness: "A031",
+    _detect_unchecked_latest_round: "A032",
+    _detect_unchecked_latest_answer: "A033",
+    _detect_zero_slippage_swap: "A034",
+    _detect_quoted_min_swap: "A040",
+    _detect_zero_deadline_permit: "A035",
+    _detect_amm_spot_oracle: "A036",
+    _detect_msg_value_in_loop: "A037",
+    _detect_zero_deadline_swap: "A038",
+    _detect_balance_of_this_as_received: "A039",
+    _detect_unchecked_erc4626_return: "A041",
+    _detect_approve_without_zero_reset: "A042",
+    _detect_unsafe_erc721_transfer: "A043",
+}
+
+
+def format_timings(timings: dict[str, float]) -> str:
+    """One stderr line of per-rule detector time, sorted by rule code."""
+    if not timings:
+        return "timings: (none)"
+    parts = [f"{code} {timings[code] * 1000:.1f}ms" for code in sorted(timings)]
+    return "timings: " + ", ".join(parts)
+
 
 
 def scan_paths(
@@ -4053,6 +4180,7 @@ def scan_paths(
     include: Sequence[str] | None = None,
     exclude: Sequence[str] | None = None,
     cache: ScanCache | None = None,
+    timings: dict[str, float] | None = None,
 ) -> list[Finding]:
     root_paths = [Path(p).resolve() for p in paths]
     findings: list[Finding] = []
@@ -4068,14 +4196,20 @@ def scan_paths(
             if cached is not None:
                 findings.extend(_from_cached(file_path, cached))
                 continue
-        file_findings = scan_source(data.decode("utf-8", errors="ignore"), file_path)
+        file_findings = scan_source(
+            data.decode("utf-8", errors="ignore"), file_path, timings=timings
+        )
         if cache is not None:
             cache.put(file_path, digest, [_to_cached(f) for f in file_findings])
         findings.extend(file_findings)
     return findings
 
 
-def scan_source(content: str, file_path: Path) -> list[Finding]:
+def scan_source(
+    content: str,
+    file_path: Path,
+    timings: dict[str, float] | None = None,
+) -> list[Finding]:
     """Run every detector on one file's text and apply its ignore directives."""
     lines = content.splitlines()
     file_ignore = parse_ignore_file(lines)
@@ -4090,7 +4224,14 @@ def scan_source(content: str, file_path: Path) -> list[Finding]:
 
     file_findings: list[Finding] = []
     for detector in _DETECTORS:
+        if timings is None:
+            file_findings.extend(detector(lines, file_path, ignore_next_lines))
+            continue
+        started = time.perf_counter()
         file_findings.extend(detector(lines, file_path, ignore_next_lines))
+        elapsed = time.perf_counter() - started
+        code = _DETECTOR_CODE[detector]
+        timings[code] = timings.get(code, 0.0) + elapsed
     if file_ignore is not None:
         file_findings = [f for f in file_findings if not file_ignore.covers(f.code)]
     return file_findings

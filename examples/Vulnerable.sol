@@ -442,3 +442,23 @@ contract ApproveWithoutReset {
         router.swap(amountIn, minOut);
     }
 }
+
+// Unsafe ERC-721 mint can send a token to a contract that cannot recover it.
+contract UnsafeMint {
+    mapping(uint256 => address) public ownerOf;
+    mapping(uint256 => string) private _uris;
+
+    function tokenURI(uint256 id) external view returns (string memory) {
+        return _uris[id];
+    }
+
+    function mint(address to, uint256 id) external {
+        // A043
+        _mint(to, id);
+    }
+
+    function _mint(address to, uint256 id) internal {
+        ownerOf[id] = to;
+    }
+}
+

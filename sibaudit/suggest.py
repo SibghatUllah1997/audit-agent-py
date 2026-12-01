@@ -349,6 +349,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "SafeERC20 forceApprove.",
         (),
     ),
+    (
+        "A043",
+        "Use _safeMint or safeTransferFrom so a contract receiver can reject or accept the token.",
+        (),
+    ),
 )
 
 

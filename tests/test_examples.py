@@ -245,3 +245,12 @@ def test_sample_contract_flags_approve_without_zero_reset() -> None:
     assert len(approves) == 1
     assert "token.approve(address(router), amountIn)" in approves[0].line_text
     assert approves[0].severity == "MEDIUM"
+
+
+def test_sample_contract_flags_unsafe_erc721_mint() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    mints = [f for f in findings if f.code == "A043"]
+    assert len(mints) == 1
+    assert "_mint(to, id);" in mints[0].line_text
+    assert mints[0].severity == "HIGH"
+
