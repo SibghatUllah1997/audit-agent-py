@@ -128,6 +128,7 @@ Example output (real):
 /workspace/examples/Vulnerable.sol:426: A041 ERC-4626 deposit() return value is ignored, so the shares or assets received are never checked. Require a caller-chosen minimum.
 /workspace/examples/Vulnerable.sol:441: A042 ERC-20 approve() to a non-zero amount before calling the spender, with no approve(spender, 0) first; USDT-style tokens revert once a leftover allowance remains. Reset to 0 first or use forceApprove.
 /workspace/examples/Vulnerable.sol:457: A043 ERC-721 _mint() sends to an arbitrary receiver; a contract without onERC721Received will be unable to recover the token. Use _safeMint() or safeTransferFrom().
+/workspace/examples/Vulnerable.sol:472: A044 ERC-20 transferFrom() pulls from "from", a caller-supplied address; anyone can drain users who approved this contract. Pull from msg.sender or require msg.sender == from.
 ```
 
 Notes
