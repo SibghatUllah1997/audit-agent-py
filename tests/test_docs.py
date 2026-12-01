@@ -442,3 +442,17 @@ def test_unsafe_erc721_is_documented_and_days_67_69_are_done() -> None:
         "- [x] Day 69: Add `--timings` to print per-rule detector time to "
         "stderr, to spot slow rules on large repos"
     ) in roadmap
+
+
+def test_arbitrary_from_is_documented_and_day_70_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A044 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A044" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "# Phase 9" in roadmap
+    assert (
+        "- [x] Day 70: Add rule A044: ERC-20 `transferFrom` / `safeTransferFrom` "
+        "pulling from a caller-supplied `from` address"
+    ) in roadmap
+
