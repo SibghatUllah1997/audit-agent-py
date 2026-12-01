@@ -1945,3 +1945,51 @@ contract Nft {
     }
 }
 ```
+
+## A044: ERC-20 `transferFrom` from a caller-supplied address
+
+Severity: **HIGH**
+
+Users approve a contract once and then call it. If a public function pulls with `transferFrom(from, ...)` where `from` is just an argument, anyone can pass a victim's address and move their approved tokens. Pull from `msg.sender`, require `msg.sender == from`, or take a `permit` signed by `from` first. `safeTransferFrom` and the `SafeERC20` / `SafeTransferLib` / `TransferHelper` library forms count too; functions behind an owner or role check and internal helpers stay quiet.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC20 {
+    function transferFrom(address from, address to, uint256 amount)
+        external
+        returns (bool);
+}
+
+contract Vault {
+    IERC20 public token;
+
+    function deposit(address from, uint256 amount) external {
+        require(token.transferFrom(from, address(this), amount), "pull");
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC20 {
+    function transferFrom(address from, address to, uint256 amount)
+        external
+        returns (bool);
+}
+
+contract Vault {
+    IERC20 public token;
+
+    function deposit(uint256 amount) external {
+        require(token.transferFrom(msg.sender, address(this), amount), "pull");
+    }
+}
+```

@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2026-12-01
+- Added rule A044 to flag a public ERC-20 `transferFrom` / `safeTransferFrom` that pulls from an address the caller passes in. Anyone can then point it at a user who approved the contract and take their tokens.
+- Pulling from `msg.sender`, a `from == msg.sender` check, a `permit` signed by `from`, an owner or role check, and internal helpers all stay quiet.
+- Planned phase 9 on the roadmap (days 70-73) and marked day 70 complete.
 - Added rule A043 to flag ERC-721 `_mint` or `transferFrom` to an arbitrary receiver instead of `_safeMint` / `safeTransferFrom`. A contract that cannot implement `onERC721Received` would never recover the token.
 - Added `--format gitlab` so findings can show up in GitLab merge request widgets as a Code Quality report.
 - Added `--timings` to print per-rule detector time to stderr after a scan.

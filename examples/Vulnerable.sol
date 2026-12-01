@@ -462,3 +462,13 @@ contract UnsafeMint {
     }
 }
 
+
+// Pulling from a caller-chosen address drains anyone who approved this contract.
+contract OpenPull {
+    IERC20 public token;
+
+    function deposit(address from, uint256 amount) external {
+        // A044
+        require(token.transferFrom(from, address(this), amount), "pull failed");
+    }
+}

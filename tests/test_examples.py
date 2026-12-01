@@ -254,3 +254,10 @@ def test_sample_contract_flags_unsafe_erc721_mint() -> None:
     assert "_mint(to, id);" in mints[0].line_text
     assert mints[0].severity == "HIGH"
 
+
+def test_sample_contract_flags_arbitrary_from_transfer() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    pulls = [f for f in findings if f.code == "A044"]
+    assert len(pulls) == 1
+    assert "token.transferFrom(from, address(this), amount)" in pulls[0].line_text
+    assert pulls[0].severity == "HIGH"

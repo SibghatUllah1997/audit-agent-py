@@ -104,3 +104,12 @@ Token quirks and faster CI feedback. Same pace: one shippable step per day, heur
 - [x] Day 67: Add rule A043: ERC-721 `_mint` / `transferFrom` to an arbitrary receiver instead of `_safeMint` / `safeTransferFrom`
 - [x] Day 68: Add `--format gitlab` (Code Quality JSON) so findings show up in GitLab merge request widgets
 - [x] Day 69: Add `--timings` to print per-rule detector time to stderr, to spot slow rules on large repos
+
+# Phase 9
+
+Approval-draining bugs and faster scans on big repos. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 70: Add rule A044: ERC-20 `transferFrom` / `safeTransferFrom` pulling from a caller-supplied `from` address
+- [ ] Day 71: Add rule A045: `delegatecall` to a target address taken from a function argument
+- [ ] Day 72: Add `--jobs N` to run detectors on files in parallel worker processes
+- [ ] Day 73: Add `--format sonarqube` (generic issue import JSON) for SonarQube dashboards
