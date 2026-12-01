@@ -4071,6 +4071,87 @@ def _detect_unsafe_erc721_transfer(
                     line_text=raw,
                 )
 
+ERC20_PULL_PATTERN = re.compile(r"\.\s*(?P<method>transferFrom|safeTransferFrom)\s*\(")
+SAFE_TRANSFER_LIBS = frozenset({"SafeERC20", "SafeTransferLib", "TransferHelper"})
+PERMIT_OWNER_FMT = r"\.\s*permit\s*\(\s*{name}\s*,"
+FROM_SENDER_CHECK_FMT = (
+    rf"\b{{name}}\s*(?:==|!=)\s*{SENDER_EXPR}|{SENDER_EXPR}\s*(?:==|!=)\s*{{name}}\b"
+)
+
+
+def _pull_from_arg(receiver: str, args: list[str], token_names: set[str]) -> str | None:
+    """The ``from`` argument of an ERC-20 pull, or ``None`` if this is not one."""
+    receiver = receiver.strip()
+    if receiver in SAFE_TRANSFER_LIBS and len(args) == 4:
+        return args[1]
+    if len(args) == 3 and _is_erc20_receiver(receiver, token_names):
+        return args[0]
+    return None
+
+
+def _owner_is_bound(body: str, name: str) -> bool:
+    """True when the body ties ``name`` to the caller or to a permit signature."""
+    escaped = re.escape(name)
+    if re.search(FROM_SENDER_CHECK_FMT.format(name=escaped), body):
+        return True
+    return bool(re.search(PERMIT_OWNER_FMT.format(name=escaped), body))
+
+
+def _detect_arbitrary_from_transfer(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A public `transferFrom(from, ...)` where `from` is just a parameter
+    # lets anyone pull tokens from every user who approved this contract.
+    # The caller has to be tied to `from` (msg.sender, a permit signed by
+    # `from`) or the function has to be restricted.
+    token_names = _erc20_names(lines)
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines):
+        if func.visibility in {"internal", "private"} or func.is_view_or_pure:
+            continue
+        if any(ACCESS_MODIFIER_PATTERN.fullmatch(mod) for mod in func.modifiers):
+            continue
+        params = set(_address_param_names(_callable_params(func.header)))
+        if not params:
+            continue
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        if SENDER_GUARD_PATTERN.search(source.replace("_msgSender()", "msg.sender")) and not any(
+            re.search(FROM_SENDER_CHECK_FMT.format(name=re.escape(name)), source)
+            for name in params
+        ):
+            # An owner / role check guards the whole function.
+            continue
+        for match in ERC20_PULL_PATTERN.finditer(source):
+            close_end = _close_paren_end(source, match.end() - 1)
+            if close_end is None:
+                continue
+            args = _split_top_level_args(source[match.end() : close_end - 1])
+            receiver = source[_receiver_start(source, match.start()) : match.start()]
+            from_arg = _pull_from_arg(receiver, args, token_names)
+            if from_arg is None:
+                continue
+            name = _unwrap_parens(from_arg)
+            if name not in params or _owner_is_bound(source, name):
+                continue
+            line_no = func.start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            method = match.group("method")
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A044",
+                severity="HIGH",
+                message=(
+                    f"ERC-20 {method}() pulls from \"{name}\", a caller-supplied address; "
+                    "anyone can drain users who approved this contract. Pull from "
+                    "msg.sender or require msg.sender == "
+                    f"{name}."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4115,6 +4196,7 @@ _DETECTORS = (
     _detect_unchecked_erc4626_return,
     _detect_approve_without_zero_reset,
     _detect_unsafe_erc721_transfer,
+    _detect_arbitrary_from_transfer,
 )
 
 
@@ -4163,6 +4245,7 @@ _DETECTOR_CODE = {
     _detect_unchecked_erc4626_return: "A041",
     _detect_approve_without_zero_reset: "A042",
     _detect_unsafe_erc721_transfer: "A043",
+    _detect_arbitrary_from_transfer: "A044",
 }
 
 

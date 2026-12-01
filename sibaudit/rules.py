@@ -1846,6 +1846,55 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+
+    Rule(
+        code="A044",
+        severity="HIGH",
+        title="ERC-20 `transferFrom` from a caller-supplied address",
+        rationale=(
+            "Users approve a contract once and then call it. If a public function "
+            "pulls with `transferFrom(from, ...)` where `from` is just an argument, "
+            "anyone can pass a victim's address and move their approved tokens. Pull "
+            "from `msg.sender`, require `msg.sender == from`, or take a `permit` "
+            "signed by `from` first. `safeTransferFrom` and the `SafeERC20` / "
+            "`SafeTransferLib` / `TransferHelper` library forms count too; functions "
+            "behind an owner or role check and internal helpers stay quiet."
+        ),
+        flagged=_sol(
+            """
+            interface IERC20 {
+                function transferFrom(address from, address to, uint256 amount)
+                    external
+                    returns (bool);
+            }
+
+            contract Vault {
+                IERC20 public token;
+
+                function deposit(address from, uint256 amount) external {
+                    require(token.transferFrom(from, address(this), amount), "pull");
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            interface IERC20 {
+                function transferFrom(address from, address to, uint256 amount)
+                    external
+                    returns (bool);
+            }
+
+            contract Vault {
+                IERC20 public token;
+
+                function deposit(uint256 amount) external {
+                    require(token.transferFrom(msg.sender, address(this), amount), "pull");
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

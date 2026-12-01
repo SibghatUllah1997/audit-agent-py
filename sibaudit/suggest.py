@@ -354,6 +354,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Use _safeMint or safeTransferFrom so a contract receiver can reject or accept the token.",
         (),
     ),
+    (
+        "A044",
+        "Pull from msg.sender, require msg.sender == from, or check a permit signed by from.",
+        (),
+    ),
 )
 
 
