@@ -111,5 +111,5 @@ Approval-draining bugs and faster scans on big repos. Same pace: one shippable s
 
 - [x] Day 70: Add rule A044: ERC-20 `transferFrom` / `safeTransferFrom` pulling from a caller-supplied `from` address
 - [x] Day 71: Add rule A045: `delegatecall` to a target address taken from a function argument
-- [ ] Day 72: Add `--jobs N` to run detectors on files in parallel worker processes
+- [x] Day 72: Add `--jobs N` to run detectors on files in parallel worker processes
 - [ ] Day 73: Add `--format sonarqube` (generic issue import JSON) for SonarQube dashboards

@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2026-12-02
+- Added `--jobs N` (and `SIBAUDIT_JOBS`) to scan files in worker processes; `0` means every CPU. Output order is the same as a serial scan, and cache hits stay in the main process.
+- `--timings` still works with `--jobs`; each worker sends back its own per-rule times and they are added up.
+- Marked day 72 complete on the roadmap.
 - Added rule A045 to flag a public `delegatecall` whose target is a caller-supplied address. Anyone can then run arbitrary code against the contract's storage.
 - A stored implementation, a `target == implementation` or allowlist check, an owner or role check, and internal helpers all stay quiet.
 - Marked day 71 complete on the roadmap.
