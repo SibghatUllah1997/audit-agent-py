@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02
+- Added rule A045 to flag a public `delegatecall` whose target is a caller-supplied address. Anyone can then run arbitrary code against the contract's storage.
+- A stored implementation, a `target == implementation` or allowlist check, an owner or role check, and internal helpers all stay quiet.
+- Marked day 71 complete on the roadmap.
+
 ## 2026-12-01
 - Added rule A044 to flag a public ERC-20 `transferFrom` / `safeTransferFrom` that pulls from an address the caller passes in. Anyone can then point it at a user who approved the contract and take their tokens.
 - Pulling from `msg.sender`, a `from == msg.sender` check, a `permit` signed by `from`, an owner or role check, and internal helpers all stay quiet.

@@ -456,3 +456,14 @@ def test_arbitrary_from_is_documented_and_day_70_is_done() -> None:
         "pulling from a caller-supplied `from` address"
     ) in roadmap
 
+
+def test_arbitrary_delegatecall_is_documented_and_day_71_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A045 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A045" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert (
+        "- [x] Day 71: Add rule A045: `delegatecall` to a target address taken "
+        "from a function argument"
+    ) in roadmap
