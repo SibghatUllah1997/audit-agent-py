@@ -22,7 +22,7 @@ contract Vulnerable {
 
     // delegatecall without checks
     function run(address target, bytes calldata data) external {
-        // A002 + A003
+        // A002 + A003 + A045
         target.delegatecall(data);
     }
 

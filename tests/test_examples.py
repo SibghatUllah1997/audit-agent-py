@@ -261,3 +261,11 @@ def test_sample_contract_flags_arbitrary_from_transfer() -> None:
     assert len(pulls) == 1
     assert "token.transferFrom(from, address(this), amount)" in pulls[0].line_text
     assert pulls[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_arbitrary_delegatecall() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A045"]
+    assert len(hits) == 1
+    assert "target.delegatecall(data)" in hits[0].line_text
+    assert hits[0].severity == "HIGH"
