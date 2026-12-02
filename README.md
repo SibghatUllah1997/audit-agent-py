@@ -422,6 +422,14 @@ Per-rule timings
 python3 -m sibaudit --timings path/to/contracts
 ```
 
+Parallel scans
+
+`--jobs N` (or `-j N`) scans files in N worker processes; `--jobs 0` uses every CPU. Findings come out in the same order as a serial scan, and cache hits are never sent to a worker. If the flag is omitted, `SIBAUDIT_JOBS` is read. On a 300-file folder with 4 jobs a cold scan went from about 13.5s to 3.9s.
+
+```bash
+python3 -m sibaudit --jobs 4 path/to/contracts
+```
+
 - Paths are relative to the current directory. Source text is XML-escaped, so a `<` in code cannot break the report.
 - `examples/github/junit-report.yml` writes the file with `--output` and uploads it as an artifact even when the scan fails.
 
