@@ -4,6 +4,7 @@ import re
 import time
 import tomllib
 from collections.abc import Iterable, Iterator, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -4335,9 +4336,17 @@ def scan_paths(
     exclude: Sequence[str] | None = None,
     cache: ScanCache | None = None,
     timings: dict[str, float] | None = None,
+    jobs: int = 1,
 ) -> list[Finding]:
+    """Scan every selected .sol file under paths.
+
+    With jobs > 1 the files that miss the cache are scanned in that many
+    worker processes. Output order matches a serial scan either way.
+    """
     root_paths = [Path(p).resolve() for p in paths]
-    findings: list[Finding] = []
+    # One slot per file in walk order; cache hits fill theirs right away.
+    slots: list[list[Finding] | None] = []
+    pending: list[tuple[int, Path, str, str]] = []
     for file_path in _iter_solidity_files(root_paths, include, exclude):
         try:
             data = file_path.read_bytes()
@@ -4348,15 +4357,54 @@ def scan_paths(
         if cache is not None:
             cached = cache.get(file_path, digest)
             if cached is not None:
-                findings.extend(_from_cached(file_path, cached))
+                slots.append(_from_cached(file_path, cached))
                 continue
-        file_findings = scan_source(
-            data.decode("utf-8", errors="ignore"), file_path, timings=timings
-        )
+        pending.append((len(slots), file_path, digest, data.decode("utf-8", errors="ignore")))
+        slots.append(None)
+
+    for index, file_path, digest, file_findings in _run_pending(pending, timings, jobs):
         if cache is not None:
             cache.put(file_path, digest, [_to_cached(f) for f in file_findings])
-        findings.extend(file_findings)
+        slots[index] = file_findings
+
+    findings: list[Finding] = []
+    for slot in slots:
+        if slot:
+            findings.extend(slot)
     return findings
+
+
+def _run_pending(
+    pending: list[tuple[int, Path, str, str]],
+    timings: dict[str, float] | None,
+    jobs: int,
+) -> Iterator[tuple[int, Path, str, list[Finding]]]:
+    if jobs <= 1 or len(pending) < 2:
+        for index, file_path, digest, content in pending:
+            yield index, file_path, digest, scan_source(content, file_path, timings=timings)
+        return
+    want_timings = timings is not None
+    work = [(file_path, content, want_timings) for _, file_path, _, content in pending]
+    workers = min(jobs, len(pending))
+    # Small chunks keep workers busy when file sizes are uneven.
+    chunksize = max(1, len(work) // (workers * 4))
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = pool.map(_scan_one, work, chunksize=chunksize)
+        for (index, file_path, digest, _), (file_findings, file_timings) in zip(
+            pending, results, strict=True
+        ):
+            if timings is not None:
+                for code, elapsed in file_timings.items():
+                    timings[code] = timings.get(code, 0.0) + elapsed
+            yield index, file_path, digest, file_findings
+
+
+def _scan_one(item: tuple[Path, str, bool]) -> tuple[list[Finding], dict[str, float]]:
+    """Worker entry point: scan one file and hand back its own timings."""
+    file_path, content, want_timings = item
+    file_timings: dict[str, float] | None = {} if want_timings else None
+    file_findings = scan_source(content, file_path, timings=file_timings)
+    return file_findings, file_timings or {}
 
 
 def scan_source(

@@ -252,6 +252,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "rules on large repos. Cached files are not included."
         ),
     )
+    parser.add_argument(
+        "--jobs",
+        "-j",
+        metavar="N",
+        default=None,
+        help=(
+            "Scan files in N worker processes (default 1). 0 uses every CPU. "
+            "Output is the same as a serial scan. If omitted, SIBAUDIT_JOBS is read."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -277,11 +287,21 @@ def main(argv: list[str] | None = None) -> None:
     except ChangedError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
+    try:
+        jobs = _parse_jobs(ns.jobs if ns.jobs is not None else os.environ.get("SIBAUDIT_JOBS"))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
     cache_name = ns.cache or os.environ.get("SIBAUDIT_CACHE")
     cache = ScanCache.load(Path(cache_name)) if cache_name and cache_name.strip() else None
     timings: dict[str, float] | None = {} if ns.timings else None
     findings = scan_paths(
-        scan_roots, include=ns.include, exclude=ns.exclude, cache=cache, timings=timings
+        scan_roots,
+        include=ns.include,
+        exclude=ns.exclude,
+        cache=cache,
+        timings=timings,
+        jobs=jobs,
     )
     if timings is not None:
         print(format_timings(timings), file=sys.stderr)
@@ -386,6 +406,21 @@ def main(argv: list[str] | None = None) -> None:
             print(f"error: cannot write HTML report: {exc}", file=sys.stderr)
             sys.exit(2)
     sys.exit(1 if should_fail(findings, fail_on) else 0)
+
+
+def _parse_jobs(raw: str | None) -> int:
+    """Worker count from --jobs / SIBAUDIT_JOBS; blank means 1, 0 means every CPU."""
+    if raw is None or not raw.strip():
+        return 1
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        raise ValueError(f"--jobs needs a whole number, got {raw!r}") from None
+    if value < 0:
+        raise ValueError(f"--jobs cannot be negative, got {value}")
+    if value == 0:
+        return os.cpu_count() or 1
+    return value
 
 
 def _scan_targets(ns: argparse.Namespace) -> list[str]:
