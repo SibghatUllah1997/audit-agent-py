@@ -86,6 +86,7 @@ Example output (real):
 /workspace/examples/Vulnerable.sol:12: A002 Low-level call without capturing/validating success (heuristic).
 /workspace/examples/Vulnerable.sol:26: A002 Low-level call without capturing/validating success (heuristic).
 /workspace/examples/Vulnerable.sol:26: A003 Use of delegatecall detected; review proxy pattern and calldata handling.
+/workspace/examples/Vulnerable.sol:26: A045 delegatecall target "target" is a caller-supplied address; anyone can run arbitrary code against this contract's storage. Delegatecall a stored implementation, or require target is on a trusted list.
 /workspace/examples/Vulnerable.sol:32: A004 Use of selfdestruct detected; can brick contracts and break integrations.
 /workspace/examples/Vulnerable.sol:42: A005 Function parameter "owner" shadows a state variable.
 /workspace/examples/Vulnerable.sol:38: A006 Use of block.timestamp/now detected; time can be manipulated slightly.
