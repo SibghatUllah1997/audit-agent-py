@@ -359,6 +359,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Pull from msg.sender, require msg.sender == from, or check a permit signed by from.",
         (),
     ),
+    (
+        "A045",
+        "Delegatecall a stored implementation, or require the target is on a trusted list.",
+        (),
+    ),
 )
 
 

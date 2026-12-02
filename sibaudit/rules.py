@@ -1895,6 +1895,40 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+
+    Rule(
+        code="A045",
+        severity="HIGH",
+        title="`delegatecall` to a target taken from a function argument",
+        rationale=(
+            "A public function that `delegatecall`s a caller-supplied address lets "
+            "anyone run arbitrary code against this contract's storage and ETH. "
+            "Delegatecall a stored implementation, or require the target is on a "
+            "trusted list, before the call. Functions behind an owner or role check "
+            "and internal helpers stay quiet."
+        ),
+        flagged=_sol(
+            """
+            contract Proxy {
+                function run(address target, bytes memory data) external {
+                    target.delegatecall(data);
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Proxy {
+                address public implementation;
+
+                constructor(address next) {
+                    require(next != address(0), "zero");
+                    implementation = next;
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

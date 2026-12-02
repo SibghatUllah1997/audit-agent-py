@@ -4152,6 +4152,75 @@ def _detect_arbitrary_from_transfer(
             )
 
 
+DELEGATECALL_SITE_PATTERN = re.compile(
+    r"\.\s*delegatecall\s*(?:\{[^}]*\})?\s*\(", re.IGNORECASE
+)
+TARGET_EQ_FMT = (
+    r"\b{name}\s*(?:==|!=)\s*|\b(?:require|if)\s*\(\s*\w+(?:\[\s*{name}\s*\]|\s*\(\s*{name}\s*\))"
+)
+ADDRESS_WRAP = re.compile(r"^address\s*\(\s*([A-Za-z_]\w*)\s*\)$", re.IGNORECASE)
+
+
+def _delegatecall_target_name(receiver: str) -> str:
+    """Bare identifier a `.delegatecall` was made on, if the receiver is that simple."""
+    text = _unwrap_parens(receiver)
+    wrapped = ADDRESS_WRAP.fullmatch(text)
+    if wrapped:
+        return wrapped.group(1)
+    if re.fullmatch(r"[A-Za-z_]\w*", text):
+        return text
+    return ""
+
+
+def _target_is_bound(body: str, name: str) -> bool:
+    """True when the body checks ``name`` against a stored or listed implementation."""
+    return bool(re.search(TARGET_EQ_FMT.format(name=re.escape(name)), body))
+
+
+def _detect_arbitrary_delegatecall_target(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A public `target.delegatecall(...)` where `target` is just a parameter
+    # lets a caller run any code against this contract's storage. The target
+    # has to be compared to a stored implementation or listed, or the
+    # function has to be restricted.
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines):
+        if func.visibility in {"internal", "private"} or func.is_view_or_pure:
+            continue
+        if any(ACCESS_MODIFIER_PATTERN.fullmatch(mod) for mod in func.modifiers):
+            continue
+        params = set(_address_param_names(_callable_params(func.header)))
+        if not params:
+            continue
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        if SENDER_GUARD_PATTERN.search(source.replace("_msgSender()", "msg.sender")) and not any(
+            re.search(TARGET_EQ_FMT.format(name=re.escape(name)), source) for name in params
+        ):
+            continue
+        for match in DELEGATECALL_SITE_PATTERN.finditer(source):
+            receiver = source[_receiver_start(source, match.start()) : match.start()]
+            name = _delegatecall_target_name(receiver)
+            if name not in params or _target_is_bound(source, name):
+                continue
+            line_no = func.start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A045",
+                severity="HIGH",
+                message=(
+                    f'delegatecall target "{name}" is a caller-supplied address; '
+                    "anyone can run arbitrary code against this contract's storage. "
+                    f"Delegatecall a stored implementation, or require {name} is on a "
+                    "trusted list."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4197,6 +4266,7 @@ _DETECTORS = (
     _detect_approve_without_zero_reset,
     _detect_unsafe_erc721_transfer,
     _detect_arbitrary_from_transfer,
+    _detect_arbitrary_delegatecall_target,
 )
 
 
@@ -4246,6 +4316,7 @@ _DETECTOR_CODE = {
     _detect_approve_without_zero_reset: "A042",
     _detect_unsafe_erc721_transfer: "A043",
     _detect_arbitrary_from_transfer: "A044",
+    _detect_arbitrary_delegatecall_target: "A045",
 }
 
 

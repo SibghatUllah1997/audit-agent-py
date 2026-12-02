@@ -57,6 +57,7 @@ Rules
 | A042 | MEDIUM   | ERC-20 `approve` to a non-zero amount without resetting to 0 first |
 | A043 | HIGH     | ERC-721 `_mint` / `transferFrom` instead of `_safeMint` / `safeTransferFrom` |
 | A044 | HIGH     | ERC-20 `transferFrom` from a caller-supplied address |
+| A045 | HIGH     | `delegatecall` to a target taken from a function argument |
 
 Install
 - Python 3.11+

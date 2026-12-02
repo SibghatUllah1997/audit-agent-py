@@ -1993,3 +1993,38 @@ contract Vault {
     }
 }
 ```
+
+## A045: `delegatecall` to a target taken from a function argument
+
+Severity: **HIGH**
+
+A public function that `delegatecall`s a caller-supplied address lets anyone run arbitrary code against this contract's storage and ETH. Delegatecall a stored implementation, or require the target is on a trusted list, before the call. Functions behind an owner or role check and internal helpers stay quiet.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Proxy {
+    function run(address target, bytes memory data) external {
+        target.delegatecall(data);
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Proxy {
+    address public implementation;
+
+    constructor(address next) {
+        require(next != address(0), "zero");
+        implementation = next;
+    }
+}
+```
