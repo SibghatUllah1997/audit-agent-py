@@ -467,3 +467,18 @@ def test_arbitrary_delegatecall_is_documented_and_day_71_is_done() -> None:
         "- [x] Day 71: Add rule A045: `delegatecall` to a target address taken "
         "from a function argument"
     ) in roadmap
+
+
+def test_sonarqube_format_is_documented_and_day_73_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "--format sonarqube" in text
+    assert "sonar.externalIssuesReportPaths" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 2026-12-07" in changelog
+    assert "sonarqube" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert (
+        "- [x] Day 73: Add `--format sonarqube` (generic issue import JSON) for "
+        "SonarQube dashboards"
+    ) in roadmap
+    assert "# Phase 10" in roadmap

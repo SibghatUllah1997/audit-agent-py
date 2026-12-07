@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07
+- Added `--format sonarqube` to print a SonarQube generic issue import report (`engineId` `sibaudit`, the rule code as `ruleId`, and a relative path with a start line). It works with `--output`, `--only`, and `--min-severity`.
+- HIGH maps to `CRITICAL`, MEDIUM to `MAJOR`, and LOW to `MINOR`. Issues are sorted, so the same scan gives the same file.
+- Documented the format and the `sonar.externalIssuesReportPaths` setting in the README, and marked day 73 complete on the roadmap.
+
 ## 2026-12-02
 - Added `--jobs N` (and `SIBAUDIT_JOBS`) to scan files in worker processes; `0` means every CPU. Output order is the same as a serial scan, and cache hits stay in the main process.
 - `--timings` still works with `--jobs`; each worker sends back its own per-rule times and they are added up.
