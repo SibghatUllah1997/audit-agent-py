@@ -482,3 +482,15 @@ def test_sonarqube_format_is_documented_and_day_73_is_done() -> None:
         "SonarQube dashboards"
     ) in roadmap
     assert "# Phase 10" in roadmap
+
+
+def test_unguarded_permit_is_documented_and_day_74_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A046 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A046" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert (
+        "- [x] Day 74: Add rule A046: ERC-20 `permit` called without a `try` / "
+        "`catch` or allowance fallback (front-run griefing)"
+    ) in roadmap

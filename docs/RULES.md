@@ -1476,7 +1476,8 @@ contract Depositor {
         bytes32 r,
         bytes32 s
     ) external {
-        token.permit(msg.sender, address(this), amount, deadline, v, r, s);
+        try token.permit(msg.sender, address(this), amount, deadline, v, r, s) {
+        } catch {}
     }
 }
 ```
@@ -2025,6 +2026,91 @@ contract Proxy {
     constructor(address next) {
         require(next != address(0), "zero");
         implementation = next;
+    }
+}
+```
+
+## A046: ERC-20 `permit` called without a `try` / `catch` or allowance fallback
+
+Severity: **MEDIUM**
+
+A permit signature is visible in the mempool before it lands. Anyone can copy it and call `permit` on the token first, which uses up the nonce, so the contract's own `permit` reverts and the whole deposit fails even though the allowance is already set. Wrap the call in `try` / `catch` and continue when the allowance covers the amount. Functions that read `allowance` stay quiet.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC20Permit {
+    function permit(
+        address owner,
+        address spender,
+        uint256 value,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external;
+    function allowance(address owner, address spender) external view returns (uint256);
+    function transferFrom(address from, address to, uint256 value)
+        external
+        returns (bool);
+}
+
+contract Depositor {
+    IERC20Permit public token;
+
+    function depositWithPermit(
+        uint256 amount,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external {
+        token.permit(msg.sender, address(this), amount, deadline, v, r, s);
+        require(token.transferFrom(msg.sender, address(this), amount), "pull");
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC20Permit {
+    function permit(
+        address owner,
+        address spender,
+        uint256 value,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external;
+    function allowance(address owner, address spender) external view returns (uint256);
+    function transferFrom(address from, address to, uint256 value)
+        external
+        returns (bool);
+}
+
+contract Depositor {
+    IERC20Permit public token;
+
+    function depositWithPermit(
+        uint256 amount,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external {
+        try token.permit(msg.sender, address(this), amount, deadline, v, r, s) {
+        } catch {
+            require(token.allowance(msg.sender, address(this)) >= amount, "permit");
+        }
+        require(token.transferFrom(msg.sender, address(this), amount), "pull");
     }
 }
 ```

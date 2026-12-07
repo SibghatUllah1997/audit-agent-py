@@ -58,6 +58,7 @@ Rules
 | A043 | HIGH     | ERC-721 `_mint` / `transferFrom` instead of `_safeMint` / `safeTransferFrom` |
 | A044 | HIGH     | ERC-20 `transferFrom` from a caller-supplied address |
 | A045 | HIGH     | `delegatecall` to a target taken from a function argument |
+| A046 | MEDIUM   | ERC-20 `permit` called without `try` / `catch` or an allowance fallback |
 
 Install
 - Python 3.11+
@@ -131,6 +132,7 @@ Example output (real):
 /workspace/examples/Vulnerable.sol:441: A042 ERC-20 approve() to a non-zero amount before calling the spender, with no approve(spender, 0) first; USDT-style tokens revert once a leftover allowance remains. Reset to 0 first or use forceApprove.
 /workspace/examples/Vulnerable.sol:457: A043 ERC-721 _mint() sends to an arbitrary receiver; a contract without onERC721Received will be unable to recover the token. Use _safeMint() or safeTransferFrom().
 /workspace/examples/Vulnerable.sol:472: A044 ERC-20 transferFrom() pulls from "from", a caller-supplied address; anyone can drain users who approved this contract. Pull from msg.sender or require msg.sender == from.
+/workspace/examples/Vulnerable.sol:320: A046 permit() is called without try/catch or an allowance check; anyone who copies the signature from the mempool can use it first and make this call revert. Wrap it in try/catch and fall back to the allowance.
 ```
 
 Notes

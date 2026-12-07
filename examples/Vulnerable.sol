@@ -316,7 +316,7 @@ contract PermitPull {
     IERC20Permit public token;
 
     function pull(uint256 amount, uint8 v, bytes32 r, bytes32 s) external {
-        // A035
+        // A035 + A046
         token.permit(msg.sender, address(this), amount, 0, v, r, s);
     }
 }
