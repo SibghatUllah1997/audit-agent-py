@@ -364,6 +364,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Delegatecall a stored implementation, or require the target is on a trusted list.",
         (),
     ),
+    (
+        "A046",
+        "Wrap permit() in try/catch and continue if the allowance already covers the amount.",
+        (),
+    ),
 )
 
 

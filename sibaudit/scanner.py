@@ -4222,6 +4222,55 @@ def _detect_arbitrary_delegatecall_target(
             )
 
 
+PERMIT_TRY_BEFORE = re.compile(r"\btry\s*$")
+ALLOWANCE_READ_PATTERN = re.compile(r"\.\s*allowance\s*\(")
+
+
+def _detect_unguarded_permit(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A permit signature is public once it sits in the mempool. Anyone can
+    # submit it to the token first, which burns the nonce, and then the
+    # contract's own permit() reverts and takes the whole call with it.
+    # Wrapping the permit in try/catch, or checking the allowance first,
+    # keeps the call going because the allowance is already in place.
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines):
+        if func.is_view_or_pure:
+            continue
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        if ALLOWANCE_READ_PATTERN.search(source):
+            continue
+        for match in PERMIT_CALL_PATTERN.finditer(source):
+            close_end = _close_paren_end(source, match.end() - 1)
+            if close_end is None:
+                continue
+            args = _split_top_level_args(source[match.end() : close_end - 1])
+            if len(args) not in _PERMIT_DEADLINE_SLOTS:
+                continue
+            start = _receiver_start(source, match.start())
+            receiver = source[start : match.start()].strip()
+            if not receiver or receiver in {"super", "this"}:
+                continue
+            if PERMIT_TRY_BEFORE.search(source[:start]):
+                continue
+            line_no = func.start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A046",
+                severity="MEDIUM",
+                message=(
+                    "permit() is called without try/catch or an allowance check; anyone "
+                    "who copies the signature from the mempool can use it first and make "
+                    "this call revert. Wrap it in try/catch and fall back to the allowance."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4268,6 +4317,7 @@ _DETECTORS = (
     _detect_unsafe_erc721_transfer,
     _detect_arbitrary_from_transfer,
     _detect_arbitrary_delegatecall_target,
+    _detect_unguarded_permit,
 )
 
 
@@ -4318,6 +4368,7 @@ _DETECTOR_CODE = {
     _detect_unsafe_erc721_transfer: "A043",
     _detect_arbitrary_from_transfer: "A044",
     _detect_arbitrary_delegatecall_target: "A045",
+    _detect_unguarded_permit: "A046",
 }
 
 
