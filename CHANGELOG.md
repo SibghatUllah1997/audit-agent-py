@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2026-12-07
+- Added rule A046 to flag an ERC-20 `permit` that is called bare, with no `try` / `catch` and no `allowance` check. Anyone can copy the signature from the mempool and submit it first, so the contract's own `permit` reverts and the deposit fails even though the allowance is already set.
+- `try` / `catch` permits, functions that read `allowance`, Permit2-style calls, and `super.permit` overrides stay quiet. The A035 catalog fix now uses `try` / `catch` too.
+- Marked day 74 complete on the roadmap.
 - Added `--format sonarqube` to print a SonarQube generic issue import report (`engineId` `sibaudit`, the rule code as `ruleId`, and a relative path with a start line). It works with `--output`, `--only`, and `--min-severity`.
 - HIGH maps to `CRITICAL`, MEDIUM to `MAJOR`, and LOW to `MINOR`. Issues are sorted, so the same scan gives the same file.
 - Documented the format and the `sonar.externalIssuesReportPaths` setting in the README, and marked day 73 complete on the roadmap.
