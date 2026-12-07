@@ -126,3 +126,27 @@ def test_cli_sonarqube_writes_to_output_file(tmp_path: Path) -> None:
     assert proc.returncode != 0
     assert proc.stdout == ""
     assert json.loads(out.read_text(encoding="utf-8"))["issues"]
+
+
+def test_cli_sonarqube_respects_only_filter() -> None:
+    proc = _run("--format", "sonarqube", "--only", "A044", str(SAMPLE))
+    assert proc.returncode != 0
+    issues = json.loads(proc.stdout)["issues"]
+    assert issues
+    assert {issue["ruleId"] for issue in issues} == {"A044"}
+
+
+def test_cli_sonarqube_respects_min_severity() -> None:
+    everything = json.loads(_run("--format", "sonarqube", str(SAMPLE)).stdout)["issues"]
+    high = json.loads(
+        _run("--format", "sonarqube", "--min-severity", "HIGH", str(SAMPLE)).stdout
+    )["issues"]
+    assert 0 < len(high) < len(everything)
+    assert {issue["severity"] for issue in high} <= {"BLOCKER", "CRITICAL"}
+    assert any(issue["severity"] == "MINOR" for issue in everything)
+
+
+def test_cli_sonarqube_output_is_the_same_on_every_run() -> None:
+    first = _run("--format", "sonarqube", str(SAMPLE)).stdout
+    second = _run("--format", "sonarqube", str(SAMPLE)).stdout
+    assert first == second
