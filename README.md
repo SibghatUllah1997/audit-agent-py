@@ -138,6 +138,7 @@ Notes
 - `--format summary` prints only the counts. `--format json` stays machine-readable (no summary footer).
 - `--format github` prints GitHub Actions workflow commands so findings become inline annotations.
 - `--format gitlab` prints GitLab Code Quality JSON so findings show up in merge request widgets.
+- `--format sonarqube` prints a SonarQube generic issue import report for external analyzer dashboards.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
 - Exit code is 1 when findings exist, else 0.
@@ -412,6 +413,20 @@ GitLab Code Quality
 
 ```bash
 python3 -m sibaudit --format gitlab --output gl-code-quality-report.json path/to/contracts
+```
+
+SonarQube generic issues
+
+`--format sonarqube` prints a generic issue import report (`{"issues": [...]}`) that SonarQube can read as an external analyzer. Each issue has `engineId` `sibaudit`, the rule code as `ruleId`, and a `primaryLocation` with a workspace-relative `filePath` and `startLine`. HIGH maps to `CRITICAL`, MEDIUM to `MAJOR`, and LOW to `MINOR`; HIGH and MEDIUM are `VULNERABILITY` issues and LOW is a `CODE_SMELL`. Issues are sorted by path, line, and rule, so the same scan gives the same file.
+
+```bash
+python3 -m sibaudit --format sonarqube --output sonar-sibaudit.json path/to/contracts
+```
+
+Then point the scanner at the file in `sonar-project.properties`:
+
+```properties
+sonar.externalIssuesReportPaths=sonar-sibaudit.json
 ```
 
 Per-rule timings
