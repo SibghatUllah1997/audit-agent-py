@@ -32,6 +32,7 @@ from .report import format_github_annotations, format_html, format_summary
 from .rules import format_explain, format_rule_list, get_rule
 from .sarif import format_sarif
 from .scanner import Finding, format_timings, scan_paths
+from .sonarqube import format_sonarqube
 from .suggest import (
     DEFAULT_LOCAL_URL,
     LocalModelSuggester,
@@ -59,15 +60,26 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--format",
-        choices=["text", "json", "summary", "github", "sarif", "markdown", "junit", "gitlab"],
+        choices=[
+            "text",
+            "json",
+            "summary",
+            "github",
+            "sarif",
+            "markdown",
+            "junit",
+            "gitlab",
+            "sonarqube",
+        ],
         default="text",
         help=(
             "Output format: 'text' (default), 'json' (newline-delimited objects), "
             "'summary', 'github' (Actions workflow annotations), 'sarif' "
             "(SARIF 2.1.0 for code scanning upload), 'markdown' (PR comment or "
             "job summary, grouped by severity), 'junit' (JUnit XML for CI "
-            "test reports), or 'gitlab' (GitLab Code Quality JSON for merge "
-            "request widgets)."
+            "test reports), 'gitlab' (GitLab Code Quality JSON for merge "
+            "request widgets), or 'sonarqube' (generic issue import JSON "
+            "for SonarQube)."
         ),
     )
     parser.add_argument(
@@ -490,6 +502,9 @@ def _write_findings(findings: list[Finding], fmt: str, out: io.TextIOBase) -> No
         return
     if fmt == "gitlab":
         out.write(format_gitlab(findings))
+        return
+    if fmt == "sonarqube":
+        out.write(format_sonarqube(findings))
         return
     if fmt == "summary":
         print(format_summary(findings), file=out)

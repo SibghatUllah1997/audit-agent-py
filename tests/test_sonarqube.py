@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from sibaudit.scanner import Finding
@@ -80,3 +82,47 @@ def test_paths_outside_the_root_stay_absolute() -> None:
     outside = _finding("A001", "LOW", 2, path=Path("/other/C.sol"))
     raw = format_sonarqube([outside], cwd=Path("/proj"))
     assert json.loads(raw)["issues"][0]["primaryLocation"]["filePath"] == "/other/C.sol"
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = ROOT / "examples" / "Vulnerable.sol"
+
+
+def _run(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "sibaudit", *args],
+        check=False,
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+
+
+def test_cli_sonarqube_on_sample() -> None:
+    proc = _run("--format", "sonarqube", str(SAMPLE))
+    assert proc.returncode != 0
+    issues = json.loads(proc.stdout)["issues"]
+    assert any(issue["ruleId"] == "A044" for issue in issues)
+    for issue in issues:
+        assert issue["engineId"] == "sibaudit"
+        assert issue["severity"] in {"BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"}
+        assert issue["type"] in {"VULNERABILITY", "CODE_SMELL", "BUG"}
+        loc = issue["primaryLocation"]
+        assert loc["filePath"] == "examples/Vulnerable.sol"
+        assert loc["textRange"]["startLine"] >= 1
+
+
+def test_cli_sonarqube_clean_file(tmp_path: Path) -> None:
+    sol = tmp_path / "Clean.sol"
+    sol.write_text("pragma solidity 0.8.20;\ncontract Clean {}\n")
+    proc = _run("--format", "sonarqube", str(sol))
+    assert proc.returncode == 0
+    assert proc.stdout == format_sonarqube([])
+
+
+def test_cli_sonarqube_writes_to_output_file(tmp_path: Path) -> None:
+    out = tmp_path / "sonar.json"
+    proc = _run("--format", "sonarqube", "--output", str(out), str(SAMPLE))
+    assert proc.returncode != 0
+    assert proc.stdout == ""
+    assert json.loads(out.read_text(encoding="utf-8"))["issues"]
