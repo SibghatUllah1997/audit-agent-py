@@ -125,3 +125,55 @@ def test_ignore_directive_and_hint(tmp_path: Path) -> None:
 """
     assert _scan(tmp_path, body) == []
     assert hint_for("A047")
+
+
+def test_quiet_for_internal_functions_is_not_special_cased(tmp_path: Path) -> None:
+    # The rule follows the subtraction, not who can call the function, so an
+    # internal helper that subtracts its own argument is flagged the same way.
+    body = """
+    uint256 public total;
+    function _burn(uint256 amount) internal {
+        unchecked {
+            total = total - amount;
+        }
+    }
+"""
+    assert len(_scan(tmp_path, body)) == 1
+
+
+def test_reports_each_line_once(tmp_path: Path) -> None:
+    body = """
+    uint256 public total;
+    function churn(uint256 amount) external {
+        unchecked {
+            total = total - amount - amount;
+        }
+    }
+"""
+    assert len(_scan(tmp_path, body)) == 1
+
+
+def test_commented_subtraction_is_ignored(tmp_path: Path) -> None:
+    body = """
+    uint256 public total;
+    function burn(uint256 amount) external {
+        unchecked {
+            // total = total - amount;
+        }
+    }
+"""
+    assert _scan(tmp_path, body) == []
+
+
+def test_bound_check_on_another_name_does_not_count(tmp_path: Path) -> None:
+    body = """
+    uint256 public total;
+    function burn(uint256 amount, uint256 fee) external {
+        require(fee < 100, "fee");
+        unchecked {
+            total = total - amount;
+        }
+    }
+"""
+    assert len(_scan(tmp_path, body)) == 1
+
