@@ -494,3 +494,13 @@ def test_unguarded_permit_is_documented_and_day_74_is_done() -> None:
         "- [x] Day 74: Add rule A046: ERC-20 `permit` called without a `try` / "
         "`catch` or allowance fallback (front-run griefing)"
     ) in roadmap
+
+
+def test_unchecked_param_subtraction_is_documented_and_day_75_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A047 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A047" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 75: Add rule A047" in roadmap
+

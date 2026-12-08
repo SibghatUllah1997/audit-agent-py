@@ -119,5 +119,5 @@ Approval-draining bugs and faster scans on big repos. Same pace: one shippable s
 Safer defaults for permit and unchecked math, plus one more report format. Same pace: one shippable step per day, heuristic and dependency-free.
 
 - [x] Day 74: Add rule A046: ERC-20 `permit` called without a `try` / `catch` or allowance fallback (front-run griefing)
-- [ ] Day 75: Add rule A047: user-controlled subtraction inside an `unchecked` block with no prior bound check
+- [x] Day 75: Add rule A047: user-controlled subtraction inside an `unchecked` block with no prior bound check
 - [ ] Day 76: Add `--format csv` for spreadsheet triage of findings

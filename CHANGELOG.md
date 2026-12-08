@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-08
+- Added rule A047 to flag a function argument that is subtracted (or used with `-=`) inside an `unchecked` block when no earlier `require`, `assert` or `if` compared it. Solidity 0.8 skips the overflow check there, so a caller can pass a bigger value and the result wraps to a huge number.
+- A bound check before the subtraction, a subtraction outside `unchecked`, and decrements stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 75 complete on the roadmap.
+
 ## 2026-12-07
 - Added rule A046 to flag an ERC-20 `permit` that is called bare, with no `try` / `catch` and no `allowance` check. Anyone can copy the signature from the mempool and submit it first, so the contract's own `permit` reverts and the deposit fails even though the allowance is already set.
 - `try` / `catch` permits, functions that read `allowance`, Permit2-style calls, and `super.permit` overrides stay quiet. The A035 catalog fix now uses `try` / `catch` too.
