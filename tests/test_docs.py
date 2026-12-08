@@ -504,3 +504,12 @@ def test_unchecked_param_subtraction_is_documented_and_day_75_is_done() -> None:
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 75: Add rule A047" in roadmap
 
+
+
+def test_csv_format_is_documented_and_day_76_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "--format csv" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "`--format csv`" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 76: Add `--format csv` for spreadsheet triage of findings" in roadmap

@@ -143,6 +143,7 @@ Notes
 - `--format github` prints GitHub Actions workflow commands so findings become inline annotations.
 - `--format gitlab` prints GitLab Code Quality JSON so findings show up in merge request widgets.
 - `--format sonarqube` prints a SonarQube generic issue import report for external analyzer dashboards.
+- `--format csv` prints one row per finding for sorting and filtering in a spreadsheet.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
 - Exit code is 1 when findings exist, else 0.
@@ -431,6 +432,14 @@ Then point the scanner at the file in `sonar-project.properties`:
 
 ```properties
 sonar.externalIssuesReportPaths=sonar-sibaudit.json
+```
+
+CSV for spreadsheet triage
+
+`--format csv` prints a header row (`severity,rule,path,line,message,code,suggestion`) and one row per finding, highest severity first, then by path, line, and rule. Paths are relative to the current directory and `suggestion` is filled when `--suggest` is on. A cell that starts with `=`, `+`, `-`, or `@` gets a leading `'` so a spreadsheet shows it as text instead of running it as a formula.
+
+```bash
+python3 -m sibaudit --format csv --suggest --output sibaudit-findings.csv path/to/contracts
 ```
 
 Per-rule timings

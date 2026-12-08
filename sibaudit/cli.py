@@ -17,6 +17,7 @@ from .baseline import (
 from .cache import ScanCache
 from .changed import ChangedError, filter_to_roots, list_changed_solidity
 from .config import ConfigError, apply_config, find_and_load_config, load_config
+from .csvout import format_csv
 from .filters import (
     FilterError,
     apply_filters,
@@ -70,6 +71,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "junit",
             "gitlab",
             "sonarqube",
+            "csv",
         ],
         default="text",
         help=(
@@ -78,8 +80,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "(SARIF 2.1.0 for code scanning upload), 'markdown' (PR comment or "
             "job summary, grouped by severity), 'junit' (JUnit XML for CI "
             "test reports), 'gitlab' (GitLab Code Quality JSON for merge "
-            "request widgets), or 'sonarqube' (generic issue import JSON "
-            "for SonarQube)."
+            "request widgets), 'sonarqube' (generic issue import JSON "
+            "for SonarQube), or 'csv' (one row per finding for spreadsheets)."
         ),
     )
     parser.add_argument(
@@ -505,6 +507,9 @@ def _write_findings(findings: list[Finding], fmt: str, out: io.TextIOBase) -> No
         return
     if fmt == "sonarqube":
         out.write(format_sonarqube(findings))
+        return
+    if fmt == "csv":
+        out.write(format_csv(findings))
         return
     if fmt == "summary":
         print(format_summary(findings), file=out)

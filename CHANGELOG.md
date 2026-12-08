@@ -4,6 +4,9 @@
 - Added rule A047 to flag a function argument that is subtracted (or used with `-=`) inside an `unchecked` block when no earlier `require`, `assert` or `if` compared it. Solidity 0.8 skips the overflow check there, so a caller can pass a bigger value and the result wraps to a huge number.
 - A bound check before the subtraction, a subtraction outside `unchecked`, and decrements stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Marked day 75 complete on the roadmap.
+- Added `--format csv` for spreadsheet triage: a header row and one row per finding with severity, rule, relative path, line, message, source line, and the `--suggest` hint. Rows are sorted highest severity first, so the same scan gives the same file.
+- Cells that start with `=`, `+`, `-`, or `@` get a leading `'` so a spreadsheet shows them as text and never runs them as a formula.
+- Marked day 76 complete on the roadmap.
 
 ## 2026-12-07
 - Added rule A046 to flag an ERC-20 `permit` that is called bare, with no `try` / `catch` and no `allowance` check. Anyone can copy the signature from the mempool and submit it first, so the contract's own `permit` reverts and the deposit fails even though the allowance is already set.
