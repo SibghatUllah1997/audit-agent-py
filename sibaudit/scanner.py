@@ -4271,6 +4271,98 @@ def _detect_unguarded_permit(
             )
 
 
+
+UINT_PARAM_NAME_PATTERN = re.compile(
+    r"\b(?:u?int)(?:\d+)?(?!\s*\[)"
+    r"(?:\s+(?:memory|calldata|storage))?"
+    r"\s+(?P<name>[A-Za-z_]\w*)",
+    re.IGNORECASE,
+)
+UNCHECKED_OPEN_PATTERN = re.compile(r"\bunchecked\s*\{")
+# Binary minus or minus-assign. A doubled minus is a decrement.
+SUBTRACTION_PATTERN = re.compile(r"(?<![-=<>!])-(?![-=])|\-=(?!=)")
+IDENT_AFTER_PATTERN = re.compile(r"\s*([A-Za-z_]\w*)")
+GUARD_STMT_PATTERN = re.compile(r"\b(?:require|assert|if)\s*\(")
+
+
+def _uint_param_names(params: str) -> tuple[str, ...]:
+    """Integer argument names from a Solidity parameter list."""
+    return tuple(match.group("name") for match in UINT_PARAM_NAME_PATTERN.finditer(params))
+
+
+def _unchecked_block_spans(source: str) -> Iterator[tuple[int, int]]:
+    """(start, end) offsets of the body of each unchecked block in source."""
+    for match in UNCHECKED_OPEN_PATTERN.finditer(source):
+        open_index = source.index("{", match.start())
+        body = _extract_brace_body(source, open_index)
+        if body is None:
+            continue
+        yield open_index + 1, open_index + 1 + len(body)
+
+
+def _subtracted_names(block: str) -> Iterator[tuple[int, str]]:
+    """(offset, name) for each identifier subtracted in block, e.g. a - b or a -= b."""
+    for match in SUBTRACTION_PATTERN.finditer(block):
+        tail = IDENT_AFTER_PATTERN.match(block, match.end())
+        if tail:
+            yield match.start(), tail.group(1)
+
+
+def _bound_checked_before(source: str, name: str, offset: int) -> bool:
+    """True if a require / assert / if before offset compares name with <, <=, >, or >=."""
+    for match in GUARD_STMT_PATTERN.finditer(source, 0, offset):
+        open_index = source.index("(", match.start())
+        close_end = _close_paren_end(source, open_index)
+        if close_end is None or close_end > offset:
+            continue
+        if _name_is_bounded(source[open_index + 1 : close_end - 1], name):
+            return True
+    return False
+
+
+def _detect_unchecked_param_subtraction(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # Solidity 0.8 wraps subtraction in unchecked blocks, so balance - amount
+    # silently becomes a huge number when amount is larger than balance.
+    # If amount comes from the caller and no require / assert / if compared
+    # it before the subtraction, flag the line.
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines):
+        params = set(_uint_param_names(_callable_params(func.header)))
+        if not params:
+            continue
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        reported: set[int] = set()
+        for start, end in _unchecked_block_spans(source):
+            block = source[start:end]
+            for rel, name in _subtracted_names(block):
+                if name not in params:
+                    continue
+                offset = start + rel
+                if _bound_checked_before(source, name, offset):
+                    continue
+                line_no = func.start_line + source[:offset].count("\n")
+                if line_no in reported:
+                    continue
+                if ignore_next_lines and line_no in ignore_next_lines:
+                    continue
+                reported.add(line_no)
+                yield Finding(
+                    file_path=file_path,
+                    line_number=line_no,
+                    code="A047",
+                    severity="MEDIUM",
+                    message=(
+                        f'"{name}" is subtracted inside an unchecked block with no earlier '
+                        "bound check; a caller can pass a value larger than the left side "
+                        f"and the result wraps to a huge number. require the left side is "
+                        f">= {name} before the unchecked block."
+                    ),
+                    line_text=lines[line_no - 1].rstrip(),
+                )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4318,6 +4410,7 @@ _DETECTORS = (
     _detect_arbitrary_from_transfer,
     _detect_arbitrary_delegatecall_target,
     _detect_unguarded_permit,
+    _detect_unchecked_param_subtraction,
 )
 
 
@@ -4369,6 +4462,7 @@ _DETECTOR_CODE = {
     _detect_arbitrary_from_transfer: "A044",
     _detect_arbitrary_delegatecall_target: "A045",
     _detect_unguarded_permit: "A046",
+    _detect_unchecked_param_subtraction: "A047",
 }
 
 

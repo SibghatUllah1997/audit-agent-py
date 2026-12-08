@@ -369,6 +369,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Wrap permit() in try/catch and continue if the allowance already covers the amount.",
         (),
     ),
+    (
+        "A047",
+        "require the left side is at least the argument before the unchecked block.",
+        (),
+    ),
 )
 
 

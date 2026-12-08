@@ -2114,3 +2114,44 @@ contract Depositor {
     }
 }
 ```
+
+## A047: Caller-supplied value subtracted inside an `unchecked` block with no bound check
+
+Severity: **MEDIUM**
+
+Solidity 0.8 checks arithmetic, but not inside an `unchecked` block. If a function argument is subtracted there and nothing compared it first, a caller can pass a value larger than the left side and the result wraps to a huge number, which can then drain a balance or skip a limit. Put a `require` that the left side is at least the argument before the unchecked block, or drop the `unchecked`.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    mapping(address => uint256) public balances;
+
+    function withdraw(uint256 amount) external {
+        unchecked {
+            balances[msg.sender] = balances[msg.sender] - amount;
+        }
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    mapping(address => uint256) public balances;
+
+    function withdraw(uint256 amount) external {
+        require(balances[msg.sender] >= amount, "balance");
+        unchecked {
+            balances[msg.sender] = balances[msg.sender] - amount;
+        }
+    }
+}
+```
