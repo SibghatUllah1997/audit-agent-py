@@ -472,3 +472,15 @@ contract OpenPull {
         require(token.transferFrom(from, address(this), amount), "pull failed");
     }
 }
+
+// Subtracting a caller-chosen amount inside unchecked wraps to a huge number.
+contract UncheckedWithdraw {
+    mapping(address => uint256) public balances;
+
+    function withdraw(uint256 amount) external {
+        // A047
+        unchecked {
+            balances[msg.sender] = balances[msg.sender] - amount;
+        }
+    }
+}

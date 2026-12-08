@@ -277,3 +277,11 @@ def test_sample_contract_flags_unguarded_permit() -> None:
     assert len(hits) == 1
     assert "token.permit(" in hits[0].line_text
     assert hits[0].severity == "MEDIUM"
+
+
+def test_sample_contract_flags_unchecked_param_subtraction() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A047"]
+    assert len(hits) == 1
+    assert "balances[msg.sender] - amount" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"
