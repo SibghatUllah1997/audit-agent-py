@@ -127,6 +127,6 @@ Safer defaults for permit and unchecked math, plus one more report format. Same 
 Precision and deadline bugs, plus two reporting helpers. Same pace: one shippable step per day, heuristic and dependency-free.
 
 - [x] Day 77: Add rule A048: division before multiplication (`a / b * c`) loses precision
-- [ ] Day 78: Add `--summary` to print a per-severity and per-rule count table after the findings
+- [x] Day 78: Add `--summary` to print a per-severity and per-rule count table after the findings
 - [ ] Day 79: Add rule A049: `block.timestamp` passed as a swap or order `deadline`
 - [ ] Day 80: Add `--format ndjson` (one JSON finding per line) for log pipelines

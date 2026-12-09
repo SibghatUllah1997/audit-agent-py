@@ -522,3 +522,13 @@ def test_division_before_multiplication_is_documented_and_day_77_is_done() -> No
     assert "A048" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 77: Add rule A048" in roadmap
+
+
+def test_summary_flag_is_documented_and_day_78_is_done() -> None:
+    assert "`--summary`" in README.read_text(encoding="utf-8")
+    assert "SIBAUDIT_SUMMARY" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert (
+        "- [x] Day 78: Add `--summary` to print a per-severity and per-rule count table "
+        "after the findings"
+    ) in roadmap

@@ -5,6 +5,9 @@
 - Added rule A048 to flag a division that is multiplied afterwards (`a / b * c` or `(a / b) * c`). Integer division rounds down, so the lost remainder is scaled up and the result can be far smaller than the exact one. Multiply first and divide last, or use a `mulDiv` helper.
 - `x / unit * unit` is an intentional round-down and stays quiet, as do comments. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Marked day 77 complete on the roadmap.
+- Added `--summary` (and `SIBAUDIT_SUMMARY=1`) to print the per-severity and per-rule count table to stderr after the report, for any format. JSON, SARIF, CSV and the other machine formats stay clean on stdout or in the `--output` file.
+- The table is not printed twice when it is already on stdout (plain text or `--format summary` to the terminal). Counts follow `--min-severity`, `--only`, `--except` and the baseline.
+- Marked day 78 complete on the roadmap.
 
 ## 2026-12-08
 - Added rule A047 to flag a function argument that is subtracted (or used with `-=`) inside an `unchecked` block when no earlier `require`, `assert` or `if` compared it. Solidity 0.8 skips the overflow check there, so a caller can pass a bigger value and the result wraps to a huge number.
