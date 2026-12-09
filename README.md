@@ -146,6 +146,7 @@ Notes
 - `--format gitlab` prints GitLab Code Quality JSON so findings show up in merge request widgets.
 - `--format sonarqube` prints a SonarQube generic issue import report for external analyzer dashboards.
 - `--format csv` prints one row per finding for sorting and filtering in a spreadsheet.
+- `--summary` prints the counts table to stderr after any format, so a JSON or SARIF report stays clean.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
 - Exit code is 1 when findings exist, else 0.
@@ -442,6 +443,14 @@ CSV for spreadsheet triage
 
 ```bash
 python3 -m sibaudit --format csv --suggest --output sibaudit-findings.csv path/to/contracts
+```
+
+Counts next to machine output
+
+`--summary` prints the same per-rule and per-severity table that ends the text output, but to stderr and after any `--format`. stdout (or the `--output` file) keeps only the report, so a CI log shows the counts while the JSON or SARIF artifact stays parseable. It is skipped when the table is already on stdout (plain text or `--format summary` to the terminal). `SIBAUDIT_SUMMARY=1` turns it on without the flag.
+
+```bash
+python3 -m sibaudit --format sarif --output sibaudit.sarif --summary path/to/contracts
 ```
 
 Per-rule timings

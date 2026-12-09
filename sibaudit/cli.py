@@ -267,6 +267,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--summary",
+        action="store_true",
+        default=None,
+        help=(
+            "Print the per-severity and per-rule count table to stderr after the "
+            "report, for any --format. Skipped when the same table is already on "
+            "stdout. If omitted, SIBAUDIT_SUMMARY=1 turns it on."
+        ),
+    )
+    parser.add_argument(
         "--jobs",
         "-j",
         metavar="N",
@@ -413,6 +423,10 @@ def main(argv: list[str] | None = None) -> None:
     output = ns.output or os.environ.get("SIBAUDIT_OUTPUT")
     output_path = Path(output) if output and str(output).strip() else None
     _print_findings(findings, ns.format, output_path)
+    if _summary_wanted(ns.summary) and not _summary_on_stdout(
+        findings, ns.format, output_path
+    ):
+        print(format_summary(findings), file=sys.stderr)
     if ns.html_report:
         try:
             Path(ns.html_report).write_text(format_html(findings, root), encoding="utf-8")
@@ -435,6 +449,24 @@ def _parse_jobs(raw: str | None) -> int:
     if value == 0:
         return os.cpu_count() or 1
     return value
+
+
+def _summary_wanted(flag: bool | None) -> bool:
+    """--summary wins; otherwise SIBAUDIT_SUMMARY set to 1/true/yes turns it on."""
+    if flag:
+        return True
+    return os.environ.get("SIBAUDIT_SUMMARY", "").strip().lower() in {"1", "true", "yes"}
+
+
+def _summary_on_stdout(
+    findings: list[Finding], fmt: str, output_path: Path | None
+) -> bool:
+    """True when the report already printed the count table to the terminal."""
+    if output_path is not None:
+        return False
+    if fmt == "summary":
+        return True
+    return fmt == "text" and bool(findings)
 
 
 def _scan_targets(ns: argparse.Namespace) -> list[str]:
