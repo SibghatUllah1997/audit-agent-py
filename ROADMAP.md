@@ -121,3 +121,12 @@ Safer defaults for permit and unchecked math, plus one more report format. Same 
 - [x] Day 74: Add rule A046: ERC-20 `permit` called without a `try` / `catch` or allowance fallback (front-run griefing)
 - [x] Day 75: Add rule A047: user-controlled subtraction inside an `unchecked` block with no prior bound check
 - [x] Day 76: Add `--format csv` for spreadsheet triage of findings
+
+# Phase 11
+
+Precision and deadline bugs, plus two reporting helpers. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [ ] Day 77: Add rule A048: division before multiplication (`a / b * c`) loses precision
+- [ ] Day 78: Add `--summary` to print a per-severity and per-rule count table after the findings
+- [ ] Day 79: Add rule A049: `block.timestamp` passed as a swap or order `deadline`
+- [ ] Day 80: Add `--format ndjson` (one JSON finding per line) for log pipelines
