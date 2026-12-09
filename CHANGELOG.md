@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09
+- Started phase 11 on the roadmap (days 77 to 80): precision and deadline rules, plus `--summary` and `--format ndjson`.
+- Added rule A048 to flag a division that is multiplied afterwards (`a / b * c` or `(a / b) * c`). Integer division rounds down, so the lost remainder is scaled up and the result can be far smaller than the exact one. Multiply first and divide last, or use a `mulDiv` helper.
+- `x / unit * unit` is an intentional round-down and stays quiet, as do comments. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 77 complete on the roadmap.
+
 ## 2026-12-08
 - Added rule A047 to flag a function argument that is subtracted (or used with `-=`) inside an `unchecked` block when no earlier `require`, `assert` or `if` compared it. Solidity 0.8 skips the overflow check there, so a caller can pass a bigger value and the result wraps to a huge number.
 - A bound check before the subtraction, a subtraction outside `unchecked`, and decrements stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.

@@ -513,3 +513,12 @@ def test_csv_format_is_documented_and_day_76_is_done() -> None:
     assert "`--format csv`" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 76: Add `--format csv` for spreadsheet triage of findings" in roadmap
+
+
+def test_division_before_multiplication_is_documented_and_day_77_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A048 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A048" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 77: Add rule A048" in roadmap
