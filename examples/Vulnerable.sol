@@ -484,3 +484,11 @@ contract UncheckedWithdraw {
         }
     }
 }
+
+// Dividing first rounds the quotient down, then multiplying scales the loss up.
+contract DivideFirstQuote {
+    function quote(uint256 amount, uint256 price, uint256 scale) external pure returns (uint256) {
+        // A048
+        return amount / scale * price;
+    }
+}
