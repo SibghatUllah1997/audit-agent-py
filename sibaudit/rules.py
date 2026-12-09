@@ -2055,6 +2055,45 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A048",
+        severity="MEDIUM",
+        title="Division before multiplication loses precision",
+        rationale=(
+            "Solidity integer division rounds down. When a value is divided first and "
+            "the quotient is multiplied afterwards, the rounded-off remainder is scaled "
+            "up with it, so the result can be far smaller than the exact one and can "
+            "round to zero. Multiply first and divide last, or use a full-precision "
+            "`mulDiv` helper, and keep the order the same everywhere a price or "
+            "share amount is computed."
+        ),
+        flagged=_sol(
+            """
+            contract Pricing {
+                function quote(uint256 amount, uint256 price, uint256 scale)
+                    external
+                    pure
+                    returns (uint256)
+                {
+                    return amount / scale * price;
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Pricing {
+                function quote(uint256 amount, uint256 price, uint256 scale)
+                    external
+                    pure
+                    returns (uint256)
+                {
+                    return amount * price / scale;
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

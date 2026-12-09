@@ -2155,3 +2155,43 @@ contract Vault {
     }
 }
 ```
+
+## A048: Division before multiplication loses precision
+
+Severity: **MEDIUM**
+
+Solidity integer division rounds down. When a value is divided first and the quotient is multiplied afterwards, the rounded-off remainder is scaled up with it, so the result can be far smaller than the exact one and can round to zero. Multiply first and divide last, or use a full-precision `mulDiv` helper, and keep the order the same everywhere a price or share amount is computed.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Pricing {
+    function quote(uint256 amount, uint256 price, uint256 scale)
+        external
+        pure
+        returns (uint256)
+    {
+        return amount / scale * price;
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Pricing {
+    function quote(uint256 amount, uint256 price, uint256 scale)
+        external
+        pure
+        returns (uint256)
+    {
+        return amount * price / scale;
+    }
+}
+```

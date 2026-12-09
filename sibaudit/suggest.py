@@ -374,6 +374,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "require the left side is at least the argument before the unchecked block.",
         (),
     ),
+    (
+        "A048",
+        "Multiply first and divide last (a * c / b), or use a mulDiv helper.",
+        (),
+    ),
 )
 
 

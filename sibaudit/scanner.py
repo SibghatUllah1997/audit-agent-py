@@ -4363,6 +4363,51 @@ def _detect_unchecked_param_subtraction(
                 )
 
 
+DIVIDE_THEN_MULTIPLY_PATTERN = re.compile(
+    r"(?<![/*])/(?![/*=])\s*"
+    r"(?P<divisor>\([^()]*\)|[\w.\[\]]+(?:\([^()]*\))?)"
+    r"\s*\*(?![*=])\s*(?P<factor>\([^()]*\)|[\w.\[\]]+(?:\([^()]*\))?)"
+)
+PAREN_DIVISION_THEN_MULTIPLY_PATTERN = re.compile(
+    r"\(\s*[\w.\[\]]+(?:\([^()]*\))?\s*(?<![/*])/(?![/*=])\s*"
+    r"[\w.\[\]]+(?:\([^()]*\))?\s*\)\s*\*(?![*=])"
+)
+
+
+def _detect_division_before_multiplication(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # a / b * c rounds a / b down first and then scales the lost remainder up.
+    # a * c / b keeps the precision. x / unit * unit is an intended round-down,
+    # so a factor equal to the divisor is left alone.
+    for idx, code in enumerate(_code_only_lines(lines), start=1):
+        if ignore_next_lines and idx in ignore_next_lines:
+            continue
+        stripped = code.lstrip()
+        if stripped.startswith(("pragma ", "import ")):
+            continue
+        hit = PAREN_DIVISION_THEN_MULTIPLY_PATTERN.search(code)
+        if hit is None:
+            for match in DIVIDE_THEN_MULTIPLY_PATTERN.finditer(code):
+                if match.group("divisor") != match.group("factor"):
+                    hit = match
+                    break
+        if hit is None:
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=idx,
+            code="A048",
+            severity="MEDIUM",
+            message=(
+                "A division is multiplied afterwards, so the quotient is rounded down "
+                "before it is scaled up and precision is lost. Multiply first and "
+                "divide last, e.g. a * c / b, or use a mulDiv helper."
+            ),
+            line_text=lines[idx - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4411,6 +4456,7 @@ _DETECTORS = (
     _detect_arbitrary_delegatecall_target,
     _detect_unguarded_permit,
     _detect_unchecked_param_subtraction,
+    _detect_division_before_multiplication,
 )
 
 
@@ -4463,6 +4509,7 @@ _DETECTOR_CODE = {
     _detect_arbitrary_delegatecall_target: "A045",
     _detect_unguarded_permit: "A046",
     _detect_unchecked_param_subtraction: "A047",
+    _detect_division_before_multiplication: "A048",
 }
 
 

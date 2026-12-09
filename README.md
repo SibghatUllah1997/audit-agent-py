@@ -60,6 +60,7 @@ Rules
 | A045 | HIGH     | `delegatecall` to a target taken from a function argument |
 | A046 | MEDIUM   | ERC-20 `permit` called without `try` / `catch` or an allowance fallback |
 | A047 | MEDIUM   | Caller-supplied value subtracted inside an `unchecked` block with no bound check |
+| A048 | MEDIUM   | Division before multiplication loses precision |
 
 Install
 - Python 3.11+
