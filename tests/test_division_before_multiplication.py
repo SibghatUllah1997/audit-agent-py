@@ -45,3 +45,48 @@ def test_multiply_first_is_not_flagged(tmp_path: Path) -> None:
 
 def test_has_a_fix_hint() -> None:
     assert "Multiply first" in hint_for("A048")
+
+
+def test_quiet_for_an_intentional_round_down(tmp_path: Path) -> None:
+    # amount / unit * unit rounds the input down to a whole unit on purpose.
+    body = """
+    function roundDown(uint256 amount, uint256 unit) external pure returns (uint256) {
+        return amount / unit * unit;
+    }
+"""
+    assert _scan(tmp_path, body) == []
+
+
+def test_quiet_in_comments_and_for_a_division_followed_by_addition(tmp_path: Path) -> None:
+    body = """
+    function f(uint256 x, uint256 y, uint256 z) external pure returns (uint256) {
+        // x / y * z would lose precision
+        return x / y + z * 2;
+    }
+"""
+    assert _scan(tmp_path, body) == []
+
+
+def test_flags_a_parenthesised_divisor(tmp_path: Path) -> None:
+    body = """
+    function g(uint256 x, uint256 y, uint256 z) external pure returns (uint256) {
+        return x / (y + 1) * z;
+    }
+"""
+    assert len(_scan(tmp_path, body)) == 1
+
+
+def test_ignore_directive_and_reports_one_finding_per_line(tmp_path: Path) -> None:
+    body = """
+    function h(uint256 x, uint256 y, uint256 z) external pure returns (uint256) {
+        // sibaudit:ignore-next-line
+        return x / y * z + x / y * z;
+    }
+"""
+    assert _scan(tmp_path, body) == []
+    twice = """
+    function h(uint256 x, uint256 y, uint256 z) external pure returns (uint256) {
+        return x / y * z + x / y * z;
+    }
+"""
+    assert len(_scan(tmp_path, twice)) == 1
