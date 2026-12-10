@@ -492,3 +492,13 @@ contract DivideFirstQuote {
         return amount / scale * price;
     }
 }
+
+// A deadline built from block.timestamp is always met, so the swap never expires.
+contract TimestampDeadlineSwap {
+    IUniswapV2Router public router;
+
+    function swap(uint256 amountIn, uint256 minOut, address[] calldata path) external {
+        // A049
+        router.swapExactTokensForTokens(amountIn, minOut, path, msg.sender, block.timestamp);
+    }
+}

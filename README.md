@@ -138,6 +138,7 @@ Example output (real):
 /workspace/examples/Vulnerable.sol:320: A046 permit() is called without try/catch or an allowance check; anyone who copies the signature from the mempool can use it first and make this call revert. Wrap it in try/catch and fall back to the allowance.
 /workspace/examples/Vulnerable.sol:483: A047 "amount" is subtracted inside an unchecked block with no earlier bound check; a caller can pass a value larger than the left side and the result wraps to a huge number. require the left side is >= amount before the unchecked block.
 /workspace/examples/Vulnerable.sol:492: A048 A division is multiplied afterwards, so the quotient is rounded down before it is scaled up and precision is lost. Multiply first and divide last, e.g. a * c / b, or use a mulDiv helper.
+/workspace/examples/Vulnerable.sol:502: A049 block.timestamp is passed as the deadline of a swap; it is read when the call runs, so the deadline is always met and cannot cancel a transaction that sat in the mempool. Take the deadline from the caller instead.
 ```
 
 Notes
