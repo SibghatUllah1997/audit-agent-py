@@ -532,3 +532,12 @@ def test_summary_flag_is_documented_and_day_78_is_done() -> None:
         "- [x] Day 78: Add `--summary` to print a per-severity and per-rule count table "
         "after the findings"
     ) in roadmap
+
+
+def test_timestamp_deadline_is_documented_and_day_79_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A049 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A049" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 79: Add rule A049" in roadmap

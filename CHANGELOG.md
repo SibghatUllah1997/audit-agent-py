@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-10
+- Added rule A049 to flag a Uniswap-style swap whose `deadline` is `block.timestamp` (or `block.timestamp` plus a fixed offset). The deadline is read when the call runs, so it is always met and cannot cancel a transaction that waited in the mempool. V2 routers take the deadline as the last argument, and V3 `exactInput` / `exactOutput` calls take it as a field on the params struct.
+- A deadline passed in by the caller, a stored deadline, a deadline 0 (A038 covers that), comments and `// sibaudit:ignore-next-line` stay quiet. An inline V3 params struct is reported once. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 79 complete on the roadmap.
+
 ## 2026-12-09
 - Started phase 11 on the roadmap (days 77 to 80): precision and deadline rules, plus `--summary` and `--format ndjson`.
 - Added rule A048 to flag a division that is multiplied afterwards (`a / b * c` or `(a / b) * c`). Integer division rounds down, so the lost remainder is scaled up and the result can be far smaller than the exact one. Multiply first and divide last, or use a `mulDiv` helper.
