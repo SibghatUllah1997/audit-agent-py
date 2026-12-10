@@ -4436,9 +4436,11 @@ def _detect_timestamp_deadline(
         "runs, so the deadline is always met and cannot cancel a transaction that sat "
         "in the mempool. Take the deadline from the caller instead."
     )
+    code_lines = _code_only_lines(lines)
     for start_line, end_line in _callable_spans(lines):
-        source = _span_source(lines, start_line, end_line)
+        source = "\n".join(code_lines[start_line - 1 : end_line])
         hits: set[int] = set()
+        call_spans: list[tuple[int, int]] = []
         for match in SWAP_DEADLINE_CALL_PATTERN.finditer(source):
             close_end = _close_paren_end(source, match.end() - 1)
             if close_end is None:
@@ -4451,12 +4453,16 @@ def _detect_timestamp_deadline(
                 flagged = len(args) in (4, 5) and _is_timestamp_deadline(args[-1])
             if flagged:
                 hits.add(match.start())
+                call_spans.append((match.start(), close_end))
         for match in SWAP_PARAMS_LITERAL_PATTERN.finditer(source):
             close_end = _close_paren_end(source, match.start("open"))
             if close_end is None:
                 continue
+            if any(lo <= match.start() < hi for lo, hi in call_spans):
+                continue
             if _v3_literal_has_timestamp_deadline(source[match.end() : close_end]):
                 hits.add(match.start())
+        # A literal inside a flagged call is part of that call; report the call once.
         hit_lines = {start_line + source[:offset].count("\n") for offset in hits}
         for line_no in sorted(hit_lines):
             if ignore_next_lines and line_no in ignore_next_lines:
