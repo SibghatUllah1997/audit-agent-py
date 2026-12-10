@@ -541,3 +541,10 @@ def test_timestamp_deadline_is_documented_and_day_79_is_done() -> None:
     assert "A049" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 79: Add rule A049" in roadmap
+
+
+def test_ndjson_format_is_documented_and_day_80_is_done() -> None:
+    assert "`--format ndjson`" in README.read_text(encoding="utf-8")
+    assert "`--format ndjson`" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 80: Add `--format ndjson`" in roadmap

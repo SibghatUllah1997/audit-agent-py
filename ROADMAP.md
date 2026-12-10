@@ -129,4 +129,4 @@ Precision and deadline bugs, plus two reporting helpers. Same pace: one shippabl
 - [x] Day 77: Add rule A048: division before multiplication (`a / b * c`) loses precision
 - [x] Day 78: Add `--summary` to print a per-severity and per-rule count table after the findings
 - [x] Day 79: Add rule A049: `block.timestamp` passed as a swap or order `deadline`
-- [ ] Day 80: Add `--format ndjson` (one JSON finding per line) for log pipelines
+- [x] Day 80: Add `--format ndjson` (one JSON finding per line) for log pipelines

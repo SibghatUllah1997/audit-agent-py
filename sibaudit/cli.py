@@ -29,6 +29,7 @@ from .filters import (
 from .gitlab import format_gitlab
 from .junit import format_junit
 from .markdown import format_markdown
+from .ndjson import format_ndjson
 from .report import format_github_annotations, format_html, format_summary
 from .rules import format_explain, format_rule_list, get_rule
 from .sarif import format_sarif
@@ -72,6 +73,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "gitlab",
             "sonarqube",
             "csv",
+            "ndjson",
         ],
         default="text",
         help=(
@@ -81,7 +83,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "job summary, grouped by severity), 'junit' (JUnit XML for CI "
             "test reports), 'gitlab' (GitLab Code Quality JSON for merge "
             "request widgets), 'sonarqube' (generic issue import JSON "
-            "for SonarQube), or 'csv' (one row per finding for spreadsheets)."
+            "for SonarQube), 'csv' (one row per finding for spreadsheets), or "
+            "'ndjson' (one compact JSON finding per line with a fixed schema "
+            "and fingerprint, for log pipelines)."
         ),
     )
     parser.add_argument(
@@ -542,6 +546,9 @@ def _write_findings(findings: list[Finding], fmt: str, out: io.TextIOBase) -> No
         return
     if fmt == "csv":
         out.write(format_csv(findings))
+        return
+    if fmt == "ndjson":
+        out.write(format_ndjson(findings))
         return
     if fmt == "summary":
         print(format_summary(findings), file=out)
