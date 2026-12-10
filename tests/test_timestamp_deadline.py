@@ -166,3 +166,68 @@ def test_quiet_in_comments_and_with_an_ignore_directive(tmp_path: Path) -> None:
 def test_has_a_fix_hint() -> None:
     assert "deadline" in hint_for("A049")
     assert "caller" in hint_for("A049")
+
+
+def test_flags_the_fee_on_transfer_swap_variant(tmp_path: Path) -> None:
+    body = """
+    function swap(uint256 amountIn, address[] calldata path) external {
+        router.swapExactTokensForTokensSupportingFeeOnTransferTokens(
+            amountIn, 1, path, msg.sender, block.timestamp
+        );
+    }
+"""
+    assert len(_scan(tmp_path, body)) == 1
+
+
+def test_flags_v3_exact_output_with_a_timestamp_deadline(tmp_path: Path) -> None:
+    body = """
+    function buy(uint256 amountOut, uint256 amountInMax) external returns (uint256) {
+        return router.exactOutputSingle(
+            ISwapRouter.ExactOutputSingleParams({
+                tokenIn: tokenA,
+                tokenOut: tokenB,
+                fee: 3000,
+                recipient: msg.sender,
+                deadline: block.timestamp + 10 minutes,
+                amountOut: amountOut,
+                amountInMaximum: amountInMax,
+                sqrtPriceLimitX96: 0
+            })
+        );
+    }
+"""
+    assert len(_scan(tmp_path, body)) == 1
+
+
+def test_quiet_for_a_stored_deadline_and_for_a_bare_pair_swap(tmp_path: Path) -> None:
+    body = """
+    uint256 public swapDeadline;
+    function swap(uint256 amountIn, address[] calldata path) external {
+        router.swapExactTokensForTokens(amountIn, 1, path, msg.sender, swapDeadline);
+        IPair(pair).swap(0, 100, msg.sender, new bytes(0));
+    }
+"""
+    assert _scan(tmp_path, body) == []
+
+
+def test_zero_deadline_is_left_to_the_zero_deadline_rule(tmp_path: Path) -> None:
+    body = """
+    function swap(uint256 amountIn, address[] calldata path) external {
+        router.swapExactTokensForTokens(amountIn, 1, path, msg.sender, 0);
+    }
+"""
+    assert _scan(tmp_path, body) == []
+
+
+def test_cli_explain_describes_a049() -> None:
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "sibaudit", "--explain", "A049"],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0
+    assert proc.stdout.startswith("A049 (MEDIUM): block.timestamp used as a swap deadline")
+    assert "Take the deadline from the caller" in proc.stdout
