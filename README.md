@@ -148,6 +148,7 @@ Notes
 - `--format gitlab` prints GitLab Code Quality JSON so findings show up in merge request widgets.
 - `--format sonarqube` prints a SonarQube generic issue import report for external analyzer dashboards.
 - `--format csv` prints one row per finding for sorting and filtering in a spreadsheet.
+- `--format ndjson` prints one compact JSON finding per line with a fixed schema and a fingerprint, for log pipelines.
 - `--summary` prints the counts table to stderr after any format, so a JSON or SARIF report stays clean.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
@@ -445,6 +446,23 @@ CSV for spreadsheet triage
 
 ```bash
 python3 -m sibaudit --format csv --suggest --output sibaudit-findings.csv path/to/contracts
+```
+
+NDJSON for log pipelines
+
+`--format ndjson` prints one compact JSON object per finding, one per line, sorted by path, line, and rule. Every line has the same keys, so a shipper like Vector, Fluent Bit, or Filebeat can index it without extra parsing:
+
+- `tool` (`sibaudit`) and `version`
+- `rule`, `severity`, `message`
+- `path` (relative to the current directory) and `line`
+- `code` (the flagged source line, trimmed)
+- `fingerprint` (16 hex chars from path, rule, and the flagged statement; it stays the same when the line moves or is re-indented, so dashboards can group one issue across runs)
+- `suggestion` (only when `--suggest` is on)
+
+A clean scan prints nothing. `--format json` keeps its older record shape for scripts that already read it.
+
+```bash
+python3 -m sibaudit --format ndjson --output sibaudit.ndjson path/to/contracts
 ```
 
 Counts next to machine output
