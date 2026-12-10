@@ -379,6 +379,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Multiply first and divide last (a * c / b), or use a mulDiv helper.",
         (),
     ),
+    (
+        "A049",
+        "Take the deadline as a function argument from the caller and pass it through.",
+        (),
+    ),
 )
 
 

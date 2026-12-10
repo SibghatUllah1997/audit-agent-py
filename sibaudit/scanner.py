@@ -4408,6 +4408,69 @@ def _detect_division_before_multiplication(
         )
 
 
+# `block.timestamp` or `block.timestamp + 15 minutes` as the whole deadline value.
+NOW_AS_DEADLINE_PATTERN = re.compile(
+    r"block\s*\.\s*timestamp"
+    r"(?:\s*\+\s*[\w.]+(?:\s+(?:seconds|minutes|hours|days|weeks))?)?"
+)
+
+
+def _is_timestamp_deadline(value: str) -> bool:
+    return NOW_AS_DEADLINE_PATTERN.fullmatch(value.strip()) is not None
+
+
+def _v3_literal_has_timestamp_deadline(text: str) -> bool:
+    field = DEADLINE_FIELD_PATTERN.search(text)
+    return bool(field and _is_timestamp_deadline(field.group("value")))
+
+
+def _detect_timestamp_deadline(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A swap deadline guards against a transaction that waits in the mempool.
+    # block.timestamp is read when the call runs, so a deadline built from it
+    # is always met and protects nothing. Same call shapes as A038: V2 takes the
+    # deadline as the last argument, V3 as a field on the params struct.
+    message = (
+        "block.timestamp is passed as the deadline of a swap; it is read when the call "
+        "runs, so the deadline is always met and cannot cancel a transaction that sat "
+        "in the mempool. Take the deadline from the caller instead."
+    )
+    for start_line, end_line in _callable_spans(lines):
+        source = _span_source(lines, start_line, end_line)
+        hits: set[int] = set()
+        for match in SWAP_DEADLINE_CALL_PATTERN.finditer(source):
+            close_end = _close_paren_end(source, match.end() - 1)
+            if close_end is None:
+                continue
+            args_text = source[match.end() : close_end - 1]
+            if match.group("method").lower().startswith("exact"):
+                flagged = _v3_literal_has_timestamp_deadline(args_text)
+            else:
+                args = _split_top_level_args(args_text)
+                flagged = len(args) in (4, 5) and _is_timestamp_deadline(args[-1])
+            if flagged:
+                hits.add(match.start())
+        for match in SWAP_PARAMS_LITERAL_PATTERN.finditer(source):
+            close_end = _close_paren_end(source, match.start("open"))
+            if close_end is None:
+                continue
+            if _v3_literal_has_timestamp_deadline(source[match.end() : close_end]):
+                hits.add(match.start())
+        hit_lines = {start_line + source[:offset].count("\n") for offset in hits}
+        for line_no in sorted(hit_lines):
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A049",
+                severity="MEDIUM",
+                message=message,
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4457,6 +4520,7 @@ _DETECTORS = (
     _detect_unguarded_permit,
     _detect_unchecked_param_subtraction,
     _detect_division_before_multiplication,
+    _detect_timestamp_deadline,
 )
 
 
@@ -4510,6 +4574,7 @@ _DETECTOR_CODE = {
     _detect_unguarded_permit: "A046",
     _detect_unchecked_param_subtraction: "A047",
     _detect_division_before_multiplication: "A048",
+    _detect_timestamp_deadline: "A049",
 }
 
 

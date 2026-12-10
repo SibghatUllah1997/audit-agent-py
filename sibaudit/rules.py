@@ -2094,6 +2094,68 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A049",
+        severity="MEDIUM",
+        title="block.timestamp used as a swap deadline",
+        rationale=(
+            "A deadline is meant to cancel a transaction that sat in the mempool for "
+            "too long. When the contract passes `block.timestamp` (or `block.timestamp "
+            "+ N`) it computes the deadline in the same block that executes the call, "
+            "so the check always passes and a validator can hold the transaction and "
+            "run it later at a worse price. Take the deadline from the caller and pass "
+            "it through unchanged."
+        ),
+        flagged=_sol(
+            """
+            interface IRouter {
+                function swapExactTokensForTokens(
+                    uint256 amountIn,
+                    uint256 amountOutMin,
+                    address[] calldata path,
+                    address to,
+                    uint256 deadline
+                ) external returns (uint256[] memory amounts);
+            }
+
+            contract Swapper {
+                IRouter public router;
+
+                function swap(uint256 amountIn, uint256 minOut, address[] calldata path) external {
+                    router.swapExactTokensForTokens(
+                        amountIn, minOut, path, msg.sender, block.timestamp
+                    );
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            interface IRouter {
+                function swapExactTokensForTokens(
+                    uint256 amountIn,
+                    uint256 amountOutMin,
+                    address[] calldata path,
+                    address to,
+                    uint256 deadline
+                ) external returns (uint256[] memory amounts);
+            }
+
+            contract Swapper {
+                IRouter public router;
+
+                function swap(
+                    uint256 amountIn,
+                    uint256 minOut,
+                    address[] calldata path,
+                    uint256 deadline
+                ) external {
+                    router.swapExactTokensForTokens(amountIn, minOut, path, msg.sender, deadline);
+                }
+            }
+            """
+        ),
+    ),
 )
 
 
