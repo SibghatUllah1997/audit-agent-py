@@ -502,3 +502,14 @@ contract TimestampDeadlineSwap {
         router.swapExactTokensForTokens(amountIn, minOut, path, msg.sender, block.timestamp);
     }
 }
+
+// A deposit that books its amount argument credits more than a fee-on-transfer token delivers.
+contract FeeOnTransferDeposit {
+    mapping(address => uint256) public balances;
+
+    function deposit(IERC20 token, uint256 amount) external {
+        // A050
+        require(token.transferFrom(msg.sender, address(this), amount), "pull");
+        balances[msg.sender] += amount;
+    }
+}

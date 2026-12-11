@@ -301,3 +301,11 @@ def test_sample_contract_flags_timestamp_deadline() -> None:
     assert len(hits) == 1
     assert "block.timestamp" in hits[0].line_text
     assert hits[0].severity == "MEDIUM"
+
+
+def test_sample_contract_flags_fee_on_transfer_credit() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A050"]
+    assert len(hits) == 1
+    assert "transferFrom" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"
