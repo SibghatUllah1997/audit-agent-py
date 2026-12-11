@@ -384,6 +384,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Take the deadline as a function argument from the caller and pass it through.",
         (),
     ),
+    (
+        "A050",
+        "Read balanceOf(address(this)) before and after transferFrom and credit the difference.",
+        (),
+    ),
 )
 
 

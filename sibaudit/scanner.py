@@ -4477,6 +4477,67 @@ def _detect_timestamp_deadline(
             )
 
 
+# A bare identifier, such as the "amount" in transferFrom(msg.sender, address(this), amount).
+BARE_NAME_PATTERN = re.compile(r"[A-Za-z_]\w*")
+
+
+def _credit_pattern(name: str) -> re.Pattern[str]:
+    # The pulled amount being booked: "+= amount", "_mint(to, amount)", "map[k] = ... amount",
+    # or "total = total + amount".
+    escaped = re.escape(name)
+    return re.compile(
+        rf"\+=\s*{escaped}\b"
+        rf"|\b_?mint\s*\([^;]*\b{escaped}\b"
+        rf"|\]\s*=\s*[^;=]*\b{escaped}\b"
+        rf"|\b\w+\s*=\s*\w+(?:\[[^\]]*\])*\s*\+\s*{escaped}\b"
+    )
+
+
+def _detect_fee_on_transfer_credit(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A token that takes a fee on transfer (or rebases) delivers less than the
+    # amount that was asked for. Booking the argument as the deposit then
+    # credits value the contract never received. A balanceOf read in the same
+    # function is treated as a before/after measurement and keeps the check quiet.
+    message = (
+        "The amount argument is credited after transferFrom, but a fee-on-transfer "
+        "token delivers less than that. Measure the balance before and after the "
+        "transfer and credit the difference."
+    )
+    for start_line, end_line in _callable_spans(lines):
+        source = _span_source(lines, start_line, end_line)
+        if re.search(r"\.\s*balanceOf\s*\(", source):
+            continue
+        body_open = source.find("{")
+        header = source[:body_open] if body_open != -1 else ""
+        for match in INBOUND_TRANSFER_FROM_PATTERN.finditer(source):
+            close_end = _close_paren_end(source, match.end() - 1)
+            if close_end is None:
+                continue
+            args = _split_top_level_args(source[match.end() : close_end - 1])
+            if len(args) != 3 or not _is_this_account(args[1]):
+                continue
+            amount = args[2].strip()
+            if not BARE_NAME_PATTERN.fullmatch(amount):
+                continue
+            if not re.search(rf"\b{re.escape(amount)}\b", header):
+                continue
+            if _credit_pattern(amount).search(source, close_end) is None:
+                continue
+            line_no = start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A050",
+                severity="MEDIUM",
+                message=message,
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4527,6 +4588,7 @@ _DETECTORS = (
     _detect_unchecked_param_subtraction,
     _detect_division_before_multiplication,
     _detect_timestamp_deadline,
+    _detect_fee_on_transfer_credit,
 )
 
 
@@ -4581,6 +4643,7 @@ _DETECTOR_CODE = {
     _detect_unchecked_param_subtraction: "A047",
     _detect_division_before_multiplication: "A048",
     _detect_timestamp_deadline: "A049",
+    _detect_fee_on_transfer_credit: "A050",
 }
 
 

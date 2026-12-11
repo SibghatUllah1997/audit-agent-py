@@ -62,6 +62,7 @@ Rules
 | A047 | MEDIUM   | Caller-supplied value subtracted inside an `unchecked` block with no bound check |
 | A048 | MEDIUM   | Division before multiplication loses precision |
 | A049 | MEDIUM   | `block.timestamp` used as a swap deadline |
+| A050 | MEDIUM   | Deposit credits the requested amount after `transferFrom`, not the amount received |
 
 Install
 - Python 3.11+

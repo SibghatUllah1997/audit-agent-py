@@ -1596,8 +1596,9 @@ RULES: tuple[Rule, ...] = (
                 mapping(address => uint256) public credit;
 
                 function deposit(uint256 amount) external {
+                    uint256 before = token.balanceOf(address(this));
                     require(token.transferFrom(msg.sender, address(this), amount), "pull");
-                    credit[msg.sender] += amount;
+                    credit[msg.sender] += token.balanceOf(address(this)) - before;
                 }
             }
             """
@@ -2151,6 +2152,62 @@ RULES: tuple[Rule, ...] = (
                     uint256 deadline
                 ) external {
                     router.swapExactTokensForTokens(amountIn, minOut, path, msg.sender, deadline);
+                }
+            }
+            """
+        ),
+    ),
+    Rule(
+        code="A050",
+        severity="MEDIUM",
+        title="Deposit credits the requested amount after transferFrom, not the amount received",
+        rationale=(
+            "Some tokens take a fee on every transfer, and rebasing tokens change balances "
+            "on their own, so the contract can receive less than the amount it asked for. "
+            "When a deposit function books its `amount` argument right after "
+            "`transferFrom`, the depositor is credited for tokens that never arrived and "
+            "the pool ends up short. Read the contract's token balance before and after the "
+            "transfer and credit the difference, or only list tokens that are known not to "
+            "charge a fee."
+        ),
+        flagged=_sol(
+            """
+            interface IERC20 {
+                function transferFrom(address from, address to, uint256 amount)
+                    external
+                    returns (bool);
+                function balanceOf(address account) external view returns (uint256);
+            }
+
+            contract Vault {
+                IERC20 public token;
+                mapping(address => uint256) public balances;
+
+                function deposit(uint256 amount) external {
+                    require(token.transferFrom(msg.sender, address(this), amount), "pull");
+                    balances[msg.sender] += amount;
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            interface IERC20 {
+                function transferFrom(address from, address to, uint256 amount)
+                    external
+                    returns (bool);
+                function balanceOf(address account) external view returns (uint256);
+            }
+
+            contract Vault {
+                IERC20 public token;
+                mapping(address => uint256) public balances;
+
+                function deposit(uint256 amount) external {
+                    uint256 before = token.balanceOf(address(this));
+                    require(token.transferFrom(msg.sender, address(this), amount), "pull");
+                    uint256 received = token.balanceOf(address(this)) - before;
+                    balances[msg.sender] += received;
                 }
             }
             """
