@@ -130,3 +130,12 @@ Precision and deadline bugs, plus two reporting helpers. Same pace: one shippabl
 - [x] Day 78: Add `--summary` to print a per-severity and per-rule count table after the findings
 - [x] Day 79: Add rule A049: `block.timestamp` passed as a swap or order `deadline`
 - [x] Day 80: Add `--format ndjson` (one JSON finding per line) for log pipelines
+
+# Phase 12
+
+Fee-on-transfer accounting and two more reporting helpers. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [ ] Day 81: Add rule A050: a deposit credits the `amount` argument after `transferFrom` instead of the balance actually received (fee-on-transfer tokens)
+- [ ] Day 82: Add `--format checkstyle` (Checkstyle XML) so Jenkins and other XML-based CI tools can show findings
+- [ ] Day 83: Add rule A051: low-level `call` with a hardcoded `gas:` value
+- [ ] Day 84: Add `--sort severity|path|rule` to choose the order findings are reported in
