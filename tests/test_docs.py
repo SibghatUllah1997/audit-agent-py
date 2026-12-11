@@ -548,3 +548,13 @@ def test_ndjson_format_is_documented_and_day_80_is_done() -> None:
     assert "`--format ndjson`" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 80: Add `--format ndjson`" in roadmap
+
+
+def test_fee_on_transfer_rule_is_documented_and_day_81_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A050 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A050" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 81: Add rule A050" in roadmap
+    assert "# Phase 12" in roadmap

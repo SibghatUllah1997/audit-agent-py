@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11
+- Started phase 12 on the roadmap (days 81 to 84): a fee-on-transfer accounting rule, `--format checkstyle`, a hardcoded gas rule and `--sort`.
+- Added rule A050 to flag a deposit that pulls tokens with `transferFrom` / `safeTransferFrom` into this contract and then credits the `amount` argument (`+= amount`, a mint, a mapping assignment or `total + amount`). A fee-on-transfer token delivers less than the amount asked for, so the depositor is credited for tokens that never arrived.
+- It stays quiet when the function reads `balanceOf`, which means the balance is being measured, and when the amount is not a function parameter. Updated the fixed example of A039, which credited the argument, to snapshot the balance before the pull and subtract. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 81 complete on the roadmap.
+
 ## 2026-12-10
 - Added rule A049 to flag a Uniswap-style swap whose `deadline` is `block.timestamp` (or `block.timestamp` plus a fixed offset). The deadline is read when the call runs, so it is always met and cannot cancel a transaction that waited in the mempool. V2 routers take the deadline as the last argument, and V3 `exactInput` / `exactOutput` calls take it as a field on the params struct.
 - A deadline passed in by the caller, a stored deadline, a deadline 0 (A038 covers that), comments and `// sibaudit:ignore-next-line` stay quiet. An inline V3 params struct is reported once. Added a sample to `examples/Vulnerable.sol` and a fix hint.
