@@ -150,6 +150,7 @@ Notes
 - `--format sonarqube` prints a SonarQube generic issue import report for external analyzer dashboards.
 - `--format csv` prints one row per finding for sorting and filtering in a spreadsheet.
 - `--format ndjson` prints one compact JSON finding per line with a fixed schema and a fingerprint, for log pipelines.
+- `--format checkstyle` prints Checkstyle XML for Jenkins and other tools that already read that format.
 - `--summary` prints the counts table to stderr after any format, so a JSON or SARIF report stays clean.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
@@ -464,6 +465,20 @@ A clean scan prints nothing. `--format json` keeps its older record shape for sc
 
 ```bash
 python3 -m sibaudit --format ndjson --output sibaudit.ndjson path/to/contracts
+```
+
+Checkstyle XML for Jenkins
+
+`--format checkstyle` prints a Checkstyle 4.3 report: one `<file>` per scanned path with an `<error>` for each finding. Jenkins (Warnings Next Generation, `checkStyle` parser), reviewdog (`-f=checkstyle`), and most other CI dashboards that import lint results can read it as is. HIGH maps to `error`, MEDIUM to `warning`, and LOW to `info`, and `source` is `sibaudit.<rule>` so issues can be grouped by rule. Paths are relative to the current directory, files are sorted by path and errors by line and rule, so the same scan gives the same XML. A clean scan is an empty `<checkstyle>` root. With `--suggest`, the hint is added to the message.
+
+```bash
+python3 -m sibaudit --format checkstyle --fail-on never --output sibaudit-checkstyle.xml path/to/contracts
+```
+
+In a Jenkins pipeline:
+
+```groovy
+recordIssues tools: [checkStyle(pattern: 'sibaudit-checkstyle.xml', id: 'sibaudit', name: 'sibaudit')]
 ```
 
 Counts next to machine output
