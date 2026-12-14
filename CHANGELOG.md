@@ -4,6 +4,8 @@
 - Added `--format checkstyle` so Jenkins (Warnings Next Generation), reviewdog and other tools that read Checkstyle XML can show findings. There is one `<file>` per path and one `<error>` per finding; HIGH maps to `error`, MEDIUM to `warning`, LOW to `info`, and `source` is `sibaudit.<rule>`.
 - Files and errors are sorted, so the same scan gives the same XML, and a clean scan is an empty `<checkstyle>` root. Control characters in a message are replaced so one odd source line cannot make the report unreadable.
 - Marked day 82 complete on the roadmap.
+- Added rule A051 to flag a low-level `call`, `delegatecall` or `staticcall` that forwards a hardcoded amount of gas, either as `{gas: 50000}` (also with `value` before or after it) or with the old `.gas(2300)` syntax. A hard fork can change opcode costs, and then the same call runs out of gas and fails. A gas value that comes from a variable or `gasleft()` is left alone, and comments and `// sibaudit:ignore-next-line` are skipped. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 83 complete on the roadmap.
 
 ## 2026-12-11
 - Started phase 12 on the roadmap (days 81 to 84): a fee-on-transfer accounting rule, `--format checkstyle`, a hardcoded gas rule and `--sort`.
