@@ -513,3 +513,11 @@ contract FeeOnTransferDeposit {
         balances[msg.sender] += amount;
     }
 }
+
+// A hardcoded gas amount on a low-level call can fail after a hard fork changes opcode costs.
+contract FixedGasNotify {
+    function notify(address target, bytes calldata data) external returns (bool ok) {
+        // A051
+        (ok, ) = target.call{gas: 50000}(data);
+    }
+}
