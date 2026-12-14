@@ -575,3 +575,14 @@ def test_fixed_gas_call_rule_is_documented_and_day_83_is_done() -> None:
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 83: Add rule A051" in roadmap
     assert "# Phase 12" in roadmap
+
+
+def test_sort_flag_is_documented_and_day_84_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "`--sort severity|path|rule`" in text
+    assert "SIBAUDIT_SORT" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "`--sort severity|path|rule`" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 84: Add `--sort severity|path|rule`" in roadmap
+    assert "# Phase 12" in roadmap
