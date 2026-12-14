@@ -16,6 +16,7 @@ from .baseline import (
 )
 from .cache import ScanCache
 from .changed import ChangedError, filter_to_roots, list_changed_solidity
+from .checkstyle import format_checkstyle
 from .config import ConfigError, apply_config, find_and_load_config, load_config
 from .csvout import format_csv
 from .filters import (
@@ -74,6 +75,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "sonarqube",
             "csv",
             "ndjson",
+            "checkstyle",
         ],
         default="text",
         help=(
@@ -83,9 +85,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "job summary, grouped by severity), 'junit' (JUnit XML for CI "
             "test reports), 'gitlab' (GitLab Code Quality JSON for merge "
             "request widgets), 'sonarqube' (generic issue import JSON "
-            "for SonarQube), 'csv' (one row per finding for spreadsheets), or "
+            "for SonarQube), 'csv' (one row per finding for spreadsheets), "
             "'ndjson' (one compact JSON finding per line with a fixed schema "
-            "and fingerprint, for log pipelines)."
+            "and fingerprint, for log pipelines), or 'checkstyle' (Checkstyle "
+            "XML for Jenkins and other XML-based CI tools)."
         ),
     )
     parser.add_argument(
@@ -549,6 +552,9 @@ def _write_findings(findings: list[Finding], fmt: str, out: io.TextIOBase) -> No
         return
     if fmt == "ndjson":
         out.write(format_ndjson(findings))
+        return
+    if fmt == "checkstyle":
+        out.write(format_checkstyle(findings))
         return
     if fmt == "summary":
         print(format_summary(findings), file=out)

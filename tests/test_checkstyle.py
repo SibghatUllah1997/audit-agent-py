@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -118,3 +120,50 @@ def test_order_is_stable() -> None:
     first = format_checkstyle(findings, cwd=Path("/proj"))
     assert first == format_checkstyle(list(reversed(findings)), cwd=Path("/proj"))
     assert [f.attrib["name"] for f in _root(first)] == ["a/A.sol", "b/Z.sol", "src/C.sol"]
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = ROOT / "examples" / "Vulnerable.sol"
+
+
+def _run(*args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "sibaudit", "--format", "checkstyle", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_cli_checkstyle_on_sample() -> None:
+    proc = _run(str(SAMPLE))
+    assert proc.returncode == 1
+    files = list(_root(proc.stdout))
+    assert len(files) == 1
+    assert files[0].attrib["name"] == "examples/Vulnerable.sol"
+    sources = {e.attrib["source"] for e in files[0]}
+    assert "sibaudit.A001" in sources
+    assert "sibaudit.A050" in sources
+    assert {e.attrib["severity"] for e in files[0]} <= {"error", "warning", "info"}
+
+
+def test_cli_checkstyle_clean_file(tmp_path: Path) -> None:
+    sol = tmp_path / "Ok.sol"
+    sol.write_text("pragma solidity 0.8.24;\ncontract Ok {}\n")
+    proc = _run(str(sol))
+    assert proc.returncode == 0
+    assert proc.stdout == format_checkstyle([])
+
+
+def test_cli_checkstyle_respects_filters_and_output(tmp_path: Path) -> None:
+    out = tmp_path / "sibaudit-checkstyle.xml"
+    proc = _run("--only", "A001", "--output", str(out), str(SAMPLE))
+    assert proc.returncode == 1
+    assert proc.stdout == ""
+    files = list(_root(out.read_text(encoding="utf-8")))
+    assert {e.attrib["source"] for e in files[0]} == {"sibaudit.A001"}
+
+
+def test_cli_checkstyle_repeat_runs_match() -> None:
+    assert _run(str(SAMPLE)).stdout == _run(str(SAMPLE)).stdout
