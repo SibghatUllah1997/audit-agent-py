@@ -4538,6 +4538,42 @@ def _detect_fee_on_transfer_credit(
             )
 
 
+# A low-level call that fixes how much gas is forwarded: target.call{gas: 50000}(...),
+# with optional value, and the older target.call.gas(50000)(...) form.
+FIXED_GAS_CALL_PATTERN = re.compile(
+    r"\.\s*(?:call|delegatecall|staticcall)\s*"
+    r"(?:\{\s*(?:value\s*:\s*[^,}]+,\s*)?gas\s*:\s*"
+    r"(?P<opt>[0-9][0-9_]*(?:\s*\*\*\s*[0-9]+)?(?:\s*\*\s*[0-9][0-9_]*)?)\s*(?:,[^}]*)?\}"
+    r"|\.\s*gas\s*\(\s*(?P<legacy>[0-9][0-9_]*)\s*\))"
+)
+
+
+def _detect_fixed_gas_call(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A fixed gas amount baked into a call breaks when an opcode's gas cost
+    # changes in a hard fork, or when the callee needs more gas than expected.
+    # A gas value that comes from a variable or gasleft() is left alone.
+    message = (
+        "low-level call forwards a hardcoded amount of gas; a hard fork that "
+        "changes gas costs can make it fail. Drop the gas option, or compute it."
+    )
+    for idx, line in enumerate(lines, start=1):
+        if ignore_next_lines and idx in ignore_next_lines:
+            continue
+        code = _without_line_comment(line)
+        if not FIXED_GAS_CALL_PATTERN.search(code):
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=idx,
+            code="A051",
+            severity="LOW",
+            message=message,
+            line_text=line.rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4589,6 +4625,7 @@ _DETECTORS = (
     _detect_division_before_multiplication,
     _detect_timestamp_deadline,
     _detect_fee_on_transfer_credit,
+    _detect_fixed_gas_call,
 )
 
 
@@ -4644,6 +4681,7 @@ _DETECTOR_CODE = {
     _detect_division_before_multiplication: "A048",
     _detect_timestamp_deadline: "A049",
     _detect_fee_on_transfer_credit: "A050",
+    _detect_fixed_gas_call: "A051",
 }
 
 

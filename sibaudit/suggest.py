@@ -389,6 +389,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Read balanceOf(address(this)) before and after transferFrom and credit the difference.",
         (),
     ),
+    (
+        "A051",
+        "Remove the fixed gas option so the call forwards the remaining gas.",
+        (),
+    ),
 )
 
 

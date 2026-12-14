@@ -63,6 +63,7 @@ Rules
 | A048 | MEDIUM   | Division before multiplication loses precision |
 | A049 | MEDIUM   | `block.timestamp` used as a swap deadline |
 | A050 | MEDIUM   | Deposit credits the requested amount after `transferFrom`, not the amount received |
+| A051 | LOW      | Low-level `call` with a hardcoded `gas:` value |
 
 Install
 - Python 3.11+

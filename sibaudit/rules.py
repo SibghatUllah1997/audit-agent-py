@@ -2213,6 +2213,44 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A051",
+        severity="LOW",
+        title="Low-level `call` with a hardcoded `gas:` value",
+        rationale=(
+            "A call written as `target.call{gas: 50000}(...)` forwards a fixed amount of gas "
+            "that was chosen for today's gas costs. A hard fork can change the cost of an "
+            "opcode, and then the same call runs out of gas and fails, even though nothing "
+            "in the contract changed. Leave the gas option out so the call forwards what is "
+            "left, or pass a gas value the contract can change."
+        ),
+        flagged=_sol(
+            """
+            contract Payouts {
+                event Paid(address indexed to, uint256 amount);
+
+                function notify(address target, bytes calldata data) external returns (bool ok) {
+                    (bool ok, ) = target.call{gas: 50000}(data);
+                    require(ok, "call failed");
+                    emit Paid(target, 0);
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Payouts {
+                event Paid(address indexed to, uint256 amount);
+
+                function notify(address target, bytes calldata data) external returns (bool ok) {
+                    (bool ok, ) = target.call(data);
+                    require(ok, "call failed");
+                    emit Paid(target, 0);
+                }
+            }
+            """
+        ),
+    ),
 )
 
 
