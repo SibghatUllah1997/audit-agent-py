@@ -558,3 +558,10 @@ def test_fee_on_transfer_rule_is_documented_and_day_81_is_done() -> None:
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 81: Add rule A050" in roadmap
     assert "# Phase 12" in roadmap
+
+
+def test_checkstyle_format_is_documented_and_day_82_is_done() -> None:
+    assert "`--format checkstyle`" in README.read_text(encoding="utf-8")
+    assert "`--format checkstyle`" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 82: Add `--format checkstyle`" in roadmap
