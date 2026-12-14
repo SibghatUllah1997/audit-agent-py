@@ -36,6 +36,7 @@ from .rules import format_explain, format_rule_list, get_rule
 from .sarif import format_sarif
 from .scanner import Finding, format_timings, scan_paths
 from .sonarqube import format_sonarqube
+from .sort import SortError, parse_sort, sort_findings
 from .suggest import (
     DEFAULT_LOCAL_URL,
     LocalModelSuggester,
@@ -293,6 +294,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "Output is the same as a serial scan. If omitted, SIBAUDIT_JOBS is read."
         ),
     )
+    parser.add_argument(
+        "--sort",
+        metavar="KEY",
+        default=None,
+        help=(
+            "Order findings by KEY before printing: 'severity' (HIGH first), "
+            "'path' (file then line), or 'rule'. Scan order is kept when omitted. "
+            "If omitted, SIBAUDIT_SORT is read."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -361,6 +372,13 @@ def main(argv: list[str] | None = None) -> None:
     except FilterError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
+    try:
+        sort_mode = parse_sort(ns.sort if ns.sort is not None else os.environ.get("SIBAUDIT_SORT"))
+    except SortError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
+    if sort_mode is not None:
+        findings = sort_findings(findings, sort_mode)
     root = Path.cwd().resolve()
     if ns.update_baseline and ns.write_baseline:
         print("error: use --update-baseline or --write-baseline, not both", file=sys.stderr)
@@ -429,14 +447,18 @@ def main(argv: list[str] | None = None) -> None:
             )
     output = ns.output or os.environ.get("SIBAUDIT_OUTPUT")
     output_path = Path(output) if output and str(output).strip() else None
-    _print_findings(findings, ns.format, output_path)
+    preserve_order = sort_mode is not None
+    _print_findings(findings, ns.format, output_path, preserve_order=preserve_order)
     if _summary_wanted(ns.summary) and not _summary_on_stdout(
         findings, ns.format, output_path
     ):
         print(format_summary(findings), file=sys.stderr)
     if ns.html_report:
         try:
-            Path(ns.html_report).write_text(format_html(findings, root), encoding="utf-8")
+            Path(ns.html_report).write_text(
+                format_html(findings, root, preserve_order=preserve_order),
+                encoding="utf-8",
+            )
         except OSError as exc:
             print(f"error: cannot write HTML report: {exc}", file=sys.stderr)
             sys.exit(2)
@@ -495,13 +517,17 @@ def _flag_or_env(flag_values: list[str], env_name: str) -> list[str]:
 
 
 def _print_findings(
-    findings: list[Finding], fmt: str, output_path: Path | None = None
+    findings: list[Finding],
+    fmt: str,
+    output_path: Path | None = None,
+    *,
+    preserve_order: bool = False,
 ) -> None:
     if output_path is None:
-        _write_findings(findings, fmt, sys.stdout)
+        _write_findings(findings, fmt, sys.stdout, preserve_order=preserve_order)
         return
     buf = io.StringIO()
-    _write_findings(findings, fmt, buf)
+    _write_findings(findings, fmt, buf, preserve_order=preserve_order)
     try:
         output_path.write_text(buf.getvalue(), encoding="utf-8")
     except OSError as exc:
@@ -509,7 +535,13 @@ def _print_findings(
         sys.exit(2)
 
 
-def _write_findings(findings: list[Finding], fmt: str, out: io.TextIOBase) -> None:
+def _write_findings(
+    findings: list[Finding],
+    fmt: str,
+    out: io.TextIOBase,
+    *,
+    preserve_order: bool = False,
+) -> None:
     if fmt == "json":
         import json
 
@@ -533,28 +565,28 @@ def _write_findings(findings: list[Finding], fmt: str, out: io.TextIOBase) -> No
             print(text, file=out)
         return
     if fmt == "sarif":
-        out.write(format_sarif(findings))
+        out.write(format_sarif(findings, preserve_order=preserve_order))
         return
     if fmt == "markdown":
-        out.write(format_markdown(findings))
+        out.write(format_markdown(findings, preserve_order=preserve_order))
         return
     if fmt == "junit":
-        out.write(format_junit(findings))
+        out.write(format_junit(findings, preserve_order=preserve_order))
         return
     if fmt == "gitlab":
-        out.write(format_gitlab(findings))
+        out.write(format_gitlab(findings, preserve_order=preserve_order))
         return
     if fmt == "sonarqube":
-        out.write(format_sonarqube(findings))
+        out.write(format_sonarqube(findings, preserve_order=preserve_order))
         return
     if fmt == "csv":
-        out.write(format_csv(findings))
+        out.write(format_csv(findings, preserve_order=preserve_order))
         return
     if fmt == "ndjson":
-        out.write(format_ndjson(findings))
+        out.write(format_ndjson(findings, preserve_order=preserve_order))
         return
     if fmt == "checkstyle":
-        out.write(format_checkstyle(findings))
+        out.write(format_checkstyle(findings, preserve_order=preserve_order))
         return
     if fmt == "summary":
         print(format_summary(findings), file=out)

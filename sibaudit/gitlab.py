@@ -25,7 +25,9 @@ def _fingerprint(path: str, finding: Finding) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def format_gitlab(findings: Sequence[Finding], *, cwd: Path | None = None) -> str:
+def format_gitlab(
+    findings: Sequence[Finding], *, cwd: Path | None = None, preserve_order: bool = False
+) -> str:
     """Render findings as GitLab Code Quality JSON.
 
     An empty scan is an empty array. The same findings always produce the
@@ -47,7 +49,12 @@ def format_gitlab(findings: Sequence[Finding], *, cwd: Path | None = None) -> st
                 },
             }
         )
-    rows.sort(
-        key=lambda r: (r["location"]["path"], r["location"]["lines"]["begin"], r["check_name"])
-    )
+    if not preserve_order:
+        rows.sort(
+            key=lambda r: (
+                r["location"]["path"],
+                r["location"]["lines"]["begin"],
+                r["check_name"],
+            )
+        )
     return json.dumps(rows, indent=2, ensure_ascii=False) + "\n"

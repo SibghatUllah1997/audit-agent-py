@@ -30,7 +30,9 @@ _TYPE = {
 }
 
 
-def format_sonarqube(findings: Sequence[Finding], *, cwd: Path | None = None) -> str:
+def format_sonarqube(
+    findings: Sequence[Finding], *, cwd: Path | None = None, preserve_order: bool = False
+) -> str:
     """Render findings as a SonarQube generic issue import report.
 
     A clean scan is an empty `issues` array. Issues are sorted by path, line,
@@ -53,11 +55,12 @@ def format_sonarqube(findings: Sequence[Finding], *, cwd: Path | None = None) ->
                 },
             }
         )
-    issues.sort(
-        key=lambda i: (
-            i["primaryLocation"]["filePath"],
-            i["primaryLocation"]["textRange"]["startLine"],
-            i["ruleId"],
+    if not preserve_order:
+        issues.sort(
+            key=lambda i: (
+                i["primaryLocation"]["filePath"],
+                i["primaryLocation"]["textRange"]["startLine"],
+                i["ruleId"],
+            )
         )
-    )
     return json.dumps({"issues": issues}, indent=2, ensure_ascii=False) + "\n"

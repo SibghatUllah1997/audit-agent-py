@@ -24,7 +24,9 @@ def _cell(value: str) -> str:
     return value
 
 
-def format_csv(findings: Sequence[Finding], *, cwd: Path | None = None) -> str:
+def format_csv(
+    findings: Sequence[Finding], *, cwd: Path | None = None, preserve_order: bool = False
+) -> str:
     """Render findings as CSV with a header row.
 
     Rows are sorted highest severity first, then by path, line, and rule, so
@@ -42,7 +44,8 @@ def format_csv(findings: Sequence[Finding], *, cwd: Path | None = None) -> str:
                 finding,
             )
         )
-    rows.sort(key=lambda r: r[:4])
+    if not preserve_order:
+        rows.sort(key=lambda r: r[:4])
 
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")

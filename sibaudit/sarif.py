@@ -50,14 +50,19 @@ def _rule_descriptor(code: str, severity: str) -> dict:
     return descriptor
 
 
-def build_sarif(findings: Sequence[Finding], *, root: Path | None = None) -> dict:
+def build_sarif(
+    findings: Sequence[Finding], *, root: Path | None = None, preserve_order: bool = False
+) -> dict:
     """Return a SARIF 2.1.0 log with one run, one rule per reported code.
 
     Paths are made relative to ``root`` (default: cwd) so GitHub can map
     alerts onto the checked-out tree. Output order is deterministic.
     """
     base = (root or Path.cwd()).resolve()
-    ordered = sorted(findings, key=lambda f: (str(f.file_path), f.line_number, f.code))
+    if preserve_order:
+        ordered = list(findings)
+    else:
+        ordered = sorted(findings, key=lambda f: (str(f.file_path), f.line_number, f.code))
 
     severity_by_code: dict[str, str] = {}
     for finding in ordered:
@@ -118,5 +123,14 @@ def build_sarif(findings: Sequence[Finding], *, root: Path | None = None) -> dic
     }
 
 
-def format_sarif(findings: Sequence[Finding], *, root: Path | None = None) -> str:
-    return json.dumps(build_sarif(findings, root=root), indent=2, ensure_ascii=False) + "\n"
+def format_sarif(
+    findings: Sequence[Finding], *, root: Path | None = None, preserve_order: bool = False
+) -> str:
+    return (
+        json.dumps(
+            build_sarif(findings, root=root, preserve_order=preserve_order),
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n"
+    )

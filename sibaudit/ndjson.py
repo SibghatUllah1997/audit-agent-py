@@ -40,7 +40,9 @@ def _record(path: str, finding: Finding) -> dict[str, object]:
     return record
 
 
-def format_ndjson(findings: Sequence[Finding], *, cwd: Path | None = None) -> str:
+def format_ndjson(
+    findings: Sequence[Finding], *, cwd: Path | None = None, preserve_order: bool = False
+) -> str:
     """Render findings as newline-delimited JSON.
 
     Every line has the same keys, so a shipper like Vector, Fluent Bit, or
@@ -52,7 +54,8 @@ def format_ndjson(findings: Sequence[Finding], *, cwd: Path | None = None) -> st
     for finding in findings:
         path = relative_display_path(Path(finding.file_path), root)
         rows.append(_record(path, finding))
-    rows.sort(key=lambda r: (r["path"], r["line"], r["rule"], r["fingerprint"]))
+    if not preserve_order:
+        rows.sort(key=lambda r: (r["path"], r["line"], r["rule"], r["fingerprint"]))
     return "".join(
         json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows
     )

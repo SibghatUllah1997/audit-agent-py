@@ -24,7 +24,9 @@ def _rank(severity: str) -> int:
     return len(SEVERITY_ORDER)
 
 
-def format_junit(findings: Sequence[Finding], *, cwd: Path | None = None) -> str:
+def format_junit(
+    findings: Sequence[Finding], *, cwd: Path | None = None, preserve_order: bool = False
+) -> str:
     """Render findings as JUnit XML, one failed testcase per finding.
 
     A clean scan emits one passing ``scan`` testcase so publishers do not
@@ -42,10 +44,13 @@ def format_junit(findings: Sequence[Finding], *, cwd: Path | None = None) -> str
             "</testsuites>\n"
         )
 
-    ordered = sorted(
-        findings,
-        key=lambda f: (_rank(f.severity), str(f.file_path), f.line_number, f.code),
-    )
+    if preserve_order:
+        ordered = list(findings)
+    else:
+        ordered = sorted(
+            findings,
+            key=lambda f: (_rank(f.severity), str(f.file_path), f.line_number, f.code),
+        )
     n = len(ordered)
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',

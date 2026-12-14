@@ -33,7 +33,9 @@ def _attr(value: object) -> str:
     )
 
 
-def format_checkstyle(findings: Sequence[Finding], *, cwd: Path | None = None) -> str:
+def format_checkstyle(
+    findings: Sequence[Finding], *, cwd: Path | None = None, preserve_order: bool = False
+) -> str:
     """Render findings as a Checkstyle XML report.
 
     Findings are grouped into one ``<file>`` per path, files sorted by path and
@@ -51,9 +53,13 @@ def format_checkstyle(findings: Sequence[Finding], *, cwd: Path | None = None) -
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<checkstyle version="{CHECKSTYLE_VERSION}">',
     ]
-    for path in sorted(by_file):
+    file_order = list(by_file) if preserve_order else sorted(by_file)
+    for path in file_order:
         lines.append(f'  <file name="{_attr(path)}">')
-        for finding in sorted(by_file[path], key=lambda f: (f.line_number, f.code)):
+        grouped = by_file[path]
+        if not preserve_order:
+            grouped = sorted(grouped, key=lambda f: (f.line_number, f.code))
+        for finding in grouped:
             message = finding.message
             if finding.suggestion:
                 message += f" (hint: {finding.suggestion})"

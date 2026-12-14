@@ -47,6 +47,7 @@ def format_markdown(
     *,
     cwd: Path | None = None,
     max_rows: int = DEFAULT_MAX_ROWS,
+    preserve_order: bool = False,
 ) -> str:
     """Render findings as GitHub-flavored markdown, grouped by severity.
 
@@ -76,10 +77,13 @@ def format_markdown(
             f"| {_prose(title)} | {count} |"
         )
 
-    ordered = sorted(
-        findings,
-        key=lambda f: (_rank(f.severity), str(f.file_path), f.line_number, f.code),
-    )
+    if preserve_order:
+        ordered = list(findings)
+    else:
+        ordered = sorted(
+            findings,
+            key=lambda f: (_rank(f.severity), str(f.file_path), f.line_number, f.code),
+        )
     shown = ordered[: max(max_rows, 0)]
     current = None
     for finding in shown:

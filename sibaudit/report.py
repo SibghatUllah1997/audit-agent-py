@@ -157,7 +157,12 @@ def _severity_rank(severity: str) -> int:
     return len(SEVERITY_ORDER)
 
 
-def format_html(findings: Sequence[Finding], root: Path | None = None) -> str:
+def format_html(
+    findings: Sequence[Finding],
+    root: Path | None = None,
+    *,
+    preserve_order: bool = False,
+) -> str:
     """Render a self-contained HTML report: counts, then every finding.
 
     The page has no scripts or external assets, and every value taken from
@@ -209,15 +214,18 @@ def format_html(findings: Sequence[Finding], root: Path | None = None) -> str:
             "<table><tr><th>Severity</th><th>Rule</th><th>Location</th>"
             "<th>Message</th><th>Line</th></tr>"
         )
-        ordered = sorted(
-            findings,
-            key=lambda f: (
-                _severity_rank(f.severity),
-                str(f.file_path),
-                f.line_number,
-                f.code,
-            ),
-        )
+        if preserve_order:
+            ordered = list(findings)
+        else:
+            ordered = sorted(
+                findings,
+                key=lambda f: (
+                    _severity_rank(f.severity),
+                    str(f.file_path),
+                    f.line_number,
+                    f.code,
+                ),
+            )
         for finding in ordered:
             location = f"{_display_path(Path(finding.file_path), root)}:{finding.line_number}"
             message = finding.message
