@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-14
+- Added `--format checkstyle` so Jenkins (Warnings Next Generation), reviewdog and other tools that read Checkstyle XML can show findings. There is one `<file>` per path and one `<error>` per finding; HIGH maps to `error`, MEDIUM to `warning`, LOW to `info`, and `source` is `sibaudit.<rule>`.
+- Files and errors are sorted, so the same scan gives the same XML, and a clean scan is an empty `<checkstyle>` root. Control characters in a message are replaced so one odd source line cannot make the report unreadable.
+- Marked day 82 complete on the roadmap.
+
 ## 2026-12-11
 - Started phase 12 on the roadmap (days 81 to 84): a fee-on-transfer accounting rule, `--format checkstyle`, a hardcoded gas rule and `--sort`.
 - Added rule A050 to flag a deposit that pulls tokens with `transferFrom` / `safeTransferFrom` into this contract and then credits the `amount` argument (`+= amount`, a mint, a mapping assignment or `total + amount`). A fee-on-transfer token delivers less than the amount asked for, so the depositor is credited for tokens that never arrived.
