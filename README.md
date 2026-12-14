@@ -155,6 +155,7 @@ Notes
 - `--summary` prints the counts table to stderr after any format, so a JSON or SARIF report stays clean.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
+- `--sort severity|path|rule` (and `SIBAUDIT_SORT`) chooses the order findings are printed.
 - Exit code is 1 when findings exist, else 0.
 
 Rule explanations
@@ -506,6 +507,14 @@ Parallel scans
 python3 -m sibaudit --jobs 4 path/to/contracts
 ```
 
+Finding order
+
+`--sort severity` prints HIGH first, then MEDIUM, then LOW (and path, line, rule as a tie-break). `--sort path` is file then line. `--sort rule` is the rule code then path. Text, JSON, GitHub annotations and the other formats follow that order when the flag is set; without it they keep their usual layout (scan order for text, a stable sort of their own for CSV, SARIF and the rest). If the flag is omitted, `SIBAUDIT_SORT` is read.
+
+```bash
+python3 -m sibaudit --sort severity path/to/contracts
+```
+
 - Paths are relative to the current directory. Source text is XML-escaped, so a `<` in code cannot break the report.
 - `examples/github/junit-report.yml` writes the file with `--output` and uploads it as an artifact even when the scan fails.
 
@@ -518,6 +527,7 @@ Use it as a GitHub Action
 - Scanning `.` picks up Foundry `src/` and Hardhat `contracts/` when those configs are present. Change the scan path for other layouts.
 - Set repository variables `SIBAUDIT_MIN_SEVERITY`, `SIBAUDIT_ONLY`, and `SIBAUDIT_EXCEPT` to apply the same filters as the CLI flags. Leave them unset for a full scan.
 - Set `SIBAUDIT_FAIL_ON` (for example `HIGH`) to keep annotations for every finding but fail the job only at that severity.
+- Set `SIBAUDIT_SORT` to `severity`, `path`, or `rule` to choose the order of the annotations.
 
 Ignoring one line
 
