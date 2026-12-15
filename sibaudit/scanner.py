@@ -4574,6 +4574,75 @@ def _detect_fixed_gas_call(
         )
 
 
+# A sized integer parameter, e.g. "uint256 amount" or "int64 delta" (no arrays).
+SIZED_INT_PARAM_PATTERN = re.compile(
+    r"\b(?P<kind>u?int)(?P<bits>\d*)(?!\s*\[)"
+    r"(?:\s+(?:memory|calldata|storage))?"
+    r"\s+(?P<name>[A-Za-z_]\w*)"
+)
+# An explicit cast to a sized integer around a bare name, e.g. uint128(amount).
+NARROWING_CAST_PATTERN = re.compile(
+    r"\b(?P<kind>u?int)(?P<bits>\d+)\s*\(\s*(?P<name>[A-Za-z_]\w*)\s*\)"
+)
+
+
+def _int_param_widths(params: str) -> dict[str, int]:
+    """Bit width of each integer argument; a bare uint / int is 256."""
+    widths: dict[str, int] = {}
+    for match in SIZED_INT_PARAM_PATTERN.finditer(params):
+        bits = int(match.group("bits") or 256)
+        if 8 <= bits <= 256 and bits % 8 == 0:
+            widths[match.group("name")] = bits
+    return widths
+
+
+def _detect_unsafe_param_downcast(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # uint128(amount) keeps only the low 128 bits, even on 0.8, so a large
+    # caller-supplied amount turns into a small one without a revert. A
+    # require / if that compares the argument before the cast, or a SafeCast
+    # helper (which is a call, not a cast), keeps the rule quiet.
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines):
+        widths = _int_param_widths(_callable_params(func.header))
+        if not widths:
+            continue
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        params_end = _close_paren_end(source, source.find("("))
+        body_start = source.find("{", params_end or 0)
+        if params_end is None or body_start < 0:
+            continue
+        reported: set[int] = set()
+        for match in NARROWING_CAST_PATTERN.finditer(source, body_start):
+            name = match.group("name")
+            source_bits = widths.get(name)
+            target_bits = int(match.group("bits"))
+            if source_bits is None or target_bits >= source_bits:
+                continue
+            if _bound_checked_before(source, name, match.start()):
+                continue
+            line_no = func.start_line + source[: match.start()].count("\n")
+            if line_no in reported:
+                continue
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            reported.add(line_no)
+            target = f"{match.group('kind')}{target_bits}"
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A052",
+                severity="MEDIUM",
+                message=(
+                    f'"{name}" is cast down to {target} without a bound check; '
+                    "explicit casts truncate silently, even on 0.8. "
+                    f"require {name} <= type({target}).max first, or use SafeCast."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4626,6 +4695,7 @@ _DETECTORS = (
     _detect_timestamp_deadline,
     _detect_fee_on_transfer_credit,
     _detect_fixed_gas_call,
+    _detect_unsafe_param_downcast,
 )
 
 
@@ -4682,6 +4752,7 @@ _DETECTOR_CODE = {
     _detect_timestamp_deadline: "A049",
     _detect_fee_on_transfer_credit: "A050",
     _detect_fixed_gas_call: "A051",
+    _detect_unsafe_param_downcast: "A052",
 }
 
 

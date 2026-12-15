@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15
+- Started phase 13 on the roadmap (days 85 to 88): an unsafe downcast rule, a hardcoded decimals rule, `--group-by` and an ERC-2771 sender rule.
+- Added rule A052 to flag an explicit cast of a function argument to a smaller integer type, like `uint128(amount)` when `amount` is a `uint256`. Solidity 0.8 checks arithmetic but not explicit casts, so a big value is cut down to its low bits with no revert. A `require` / `if` that compares the argument before the cast, SafeCast helpers, same-size or wider casts and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 85 complete on the roadmap.
+
 ## 2026-12-14
 - Added `--format checkstyle` so Jenkins (Warnings Next Generation), reviewdog and other tools that read Checkstyle XML can show findings. There is one `<file>` per path and one `<error>` per finding; HIGH maps to `error`, MEDIUM to `warning`, LOW to `info`, and `source` is `sibaudit.<rule>`.
 - Files and errors are sorted, so the same scan gives the same XML, and a clean scan is an empty `<checkstyle>` root. Control characters in a message are replaced so one odd source line cannot make the report unreadable.

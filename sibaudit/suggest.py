@@ -394,6 +394,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Remove the fixed gas option so the call forwards the remaining gas.",
         (),
     ),
+    (
+        "A052",
+        "require the argument is <= type(uintN).max before the cast, or use SafeCast.",
+        (),
+    ),
 )
 
 

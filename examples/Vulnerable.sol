@@ -521,3 +521,13 @@ contract FixedGasNotify {
         (ok, ) = target.call{gas: 50000}(data);
     }
 }
+
+// An explicit cast keeps only the low bits, so a huge amount is stored as a small one.
+contract PackedStake {
+    mapping(address => uint128) public staked;
+
+    function stake(uint256 amount) external {
+        // A052
+        staked[msg.sender] += uint128(amount);
+    }
+}
