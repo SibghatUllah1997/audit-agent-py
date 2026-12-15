@@ -325,3 +325,11 @@ def test_sample_contract_flags_unsafe_downcast() -> None:
     assert len(hits) == 1
     assert "uint128(amount)" in hits[0].line_text
     assert hits[0].severity == "MEDIUM"
+
+
+def test_sample_contract_flags_hardcoded_token_decimals() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A053"]
+    assert len(hits) == 1
+    assert "1e18" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"

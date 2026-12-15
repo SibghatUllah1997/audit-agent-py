@@ -531,3 +531,14 @@ contract PackedStake {
         staked[msg.sender] += uint128(amount);
     }
 }
+
+// Assumes every token has 18 decimals, so a 6-decimal deposit is scaled 1e12 too far.
+contract HardcodedDecimals {
+    IERC20 public token;
+    mapping(address => uint256) public shares;
+
+    function deposit(uint256 amount) external {
+        // A053
+        shares[msg.sender] += amount * 1e18;
+    }
+}
