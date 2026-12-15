@@ -586,3 +586,13 @@ def test_sort_flag_is_documented_and_day_84_is_done() -> None:
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 84: Add `--sort severity|path|rule`" in roadmap
     assert "# Phase 12" in roadmap
+
+
+def test_unsafe_downcast_rule_is_documented_and_day_85_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A052 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A052" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 85: Add rule A052" in roadmap
+    assert "# Phase 13" in roadmap

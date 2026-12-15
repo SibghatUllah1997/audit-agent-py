@@ -139,3 +139,12 @@ Fee-on-transfer accounting and two more reporting helpers. Same pace: one shippa
 - [x] Day 82: Add `--format checkstyle` (Checkstyle XML) so Jenkins and other XML-based CI tools can show findings
 - [x] Day 83: Add rule A051: low-level `call` with a hardcoded `gas:` value
 - [x] Day 84: Add `--sort severity|path|rule` to choose the order findings are reported in
+
+# Phase 13
+
+Integer truncation, decimals assumptions and meta-tx sender bugs, plus a group-by view for long reports. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 85: Add rule A052: caller-supplied integer cast to a smaller type (`uint128(amount)`) with no bound check before it
+- [ ] Day 86: Add rule A053: token amounts scaled with a hardcoded `1e18` / `10**18` instead of the token's `decimals()`
+- [ ] Day 87: Add `--group-by rule|file` so text output prints one heading per rule or file
+- [ ] Day 88: Add rule A054: `msg.sender` read directly in a contract that inherits `ERC2771Context` (should use `_msgSender()`)
