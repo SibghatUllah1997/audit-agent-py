@@ -65,6 +65,7 @@ Rules
 | A050 | MEDIUM   | Deposit credits the requested amount after `transferFrom`, not the amount received |
 | A051 | LOW      | Low-level `call` with a hardcoded `gas:` value |
 | A052 | MEDIUM   | Caller-supplied integer cast to a smaller type without a bound check |
+| A053 | MEDIUM   | Token amount scaled with a hardcoded `1e18` / `10**18` instead of `decimals()` |
 
 Install
 - Python 3.11+

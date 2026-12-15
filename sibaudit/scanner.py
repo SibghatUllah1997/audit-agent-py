@@ -4643,6 +4643,92 @@ def _detect_unsafe_param_downcast(
             )
 
 
+# 1e18 or 10**18 (and 10 ** uint256(18)), used as if every token had 18 decimals.
+HARDCODED_WAD_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_])"
+    r"(?:1[eE]18|10\s*\*\*\s*(?:u?int\d*\s*\(\s*18\s*\)|18))"
+    r"(?![A-Za-z0-9_])"
+)
+DECIMALS_CALL_PATTERN = re.compile(r"\.\s*decimals\s*\(")
+ETH_UNIT_AFTER_PATTERN = re.compile(r"\s*(?:wei|gwei|ether)\b", re.IGNORECASE)
+IERC4626_TYPED_NAME_PATTERN = re.compile(
+    r"\bI?ERC4626"
+    r"(?:\s+(?:public|private|internal|immutable|constant|memory|calldata|storage))*"
+    r"\s+(?P<name>[A-Za-z_]\w*)\s*(?=[,;)=])"
+)
+
+
+def _file_has_token_type(lines: list[str]) -> bool:
+    """True when the file declares an ERC-20 or ERC-4626 typed name."""
+    if _erc20_names(lines):
+        return True
+    return bool(IERC4626_TYPED_NAME_PATTERN.search(_comment_stripped_source(lines)))
+
+
+def _is_eth_unit_scale(source: str, end: int) -> bool:
+    return bool(ETH_UNIT_AFTER_PATTERN.match(source, end))
+
+
+def _used_as_scale(source: str, start: int, end: int) -> bool:
+    """True if the match is multiplied or divided, not just mentioned."""
+    left = start
+    while left > 0 and source[left - 1] in " \t\n(":
+        left -= 1
+    if left >= 2 and source[left - 2 : left] in ("*=", "/="):
+        return True
+    if left >= 1 and source[left - 1] in "*/":
+        if source[left - 1] == "*" and left >= 2 and source[left - 2] == "*":
+            return False
+        return True
+    right = end
+    while right < len(source) and source[right] in " \t\n)":
+        right += 1
+    if right < len(source) and source[right] in "*/":
+        if source[right] == "*" and right + 1 < len(source) and source[right + 1] == "*":
+            return False
+        return True
+    return False
+
+
+def _detect_hardcoded_token_decimals(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # 1e18 / 10**18 is the 18-decimal scale. Tokens like USDC use 6, so
+    # treating every amount as a WAD overstates it. Quiet when the function
+    # already calls decimals(), and when the file has no ERC-20 / ERC-4626 type.
+    if not _file_has_token_type(lines):
+        return
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines, include_constructors=True):
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        if DECIMALS_CALL_PATTERN.search(source):
+            continue
+        reported: set[int] = set()
+        for match in HARDCODED_WAD_PATTERN.finditer(source):
+            if _is_eth_unit_scale(source, match.end()):
+                continue
+            if not _used_as_scale(source, match.start(), match.end()):
+                continue
+            line_no = func.start_line + source[: match.start()].count("\n")
+            if line_no in reported:
+                continue
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            reported.add(line_no)
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A053",
+                severity="MEDIUM",
+                message=(
+                    "A token amount is scaled with a hardcoded 1e18 / 10**18 instead of "
+                    "the token's decimals(); tokens like USDC use 6, so the result is "
+                    "wrong by orders of magnitude. Use 10 ** token.decimals() as the scale."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4696,6 +4782,7 @@ _DETECTORS = (
     _detect_fee_on_transfer_credit,
     _detect_fixed_gas_call,
     _detect_unsafe_param_downcast,
+    _detect_hardcoded_token_decimals,
 )
 
 
@@ -4753,6 +4840,7 @@ _DETECTOR_CODE = {
     _detect_fee_on_transfer_credit: "A050",
     _detect_fixed_gas_call: "A051",
     _detect_unsafe_param_downcast: "A052",
+    _detect_hardcoded_token_decimals: "A053",
 }
 
 

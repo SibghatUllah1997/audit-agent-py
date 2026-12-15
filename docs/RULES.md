@@ -2402,3 +2402,48 @@ contract Staking {
     }
 }
 ```
+
+## A053: Token amount scaled with a hardcoded 1e18 / 10**18 instead of decimals()
+
+Severity: **MEDIUM**
+
+Not every token has 18 decimals. USDC and USDT use 6, WBTC uses 8, and some tokens use 18. Multiplying or dividing by a hardcoded `1e18` or `10**18` treats every amount as a WAD, so a 6-decimal deposit is off by 1e12. Read `token.decimals()` and scale with `10 ** decimals` instead.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC20 {
+    function decimals() external view returns (uint8);
+}
+
+contract Vault {
+    IERC20 public token;
+
+    function toShares(uint256 amount) external view returns (uint256) {
+        return amount * 1e18;
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface IERC20 {
+    function decimals() external view returns (uint8);
+}
+
+contract Vault {
+    uint256 private constant TEN = 10;
+    IERC20 public token;
+
+    function toShares(uint256 amount) external view returns (uint256) {
+        return amount * (TEN ** uint256(token.decimals()));
+    }
+}
+```

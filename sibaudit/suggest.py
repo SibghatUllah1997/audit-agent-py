@@ -399,6 +399,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "require the argument is <= type(uintN).max before the cast, or use SafeCast.",
         (),
     ),
+    (
+        "A053",
+        "Scale with 10 ** token.decimals() instead of a hardcoded 1e18 / 10**18.",
+        (),
+    ),
 )
 
 
