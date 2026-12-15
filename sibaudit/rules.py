@@ -2251,6 +2251,52 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A052",
+        severity="MEDIUM",
+        title="Caller-supplied integer cast to a smaller type without a bound check",
+        rationale=(
+            "An explicit cast such as `uint128(amount)` keeps only the low bits of the "
+            "value. Solidity 0.8 checks arithmetic for overflow, but not explicit casts, "
+            "so a caller who passes `2**128 + 1` gets it stored as 1 with no revert. "
+            "That breaks accounting that packs balances or timestamps into smaller "
+            "slots. Check the argument against `type(uint128).max` before the cast, or "
+            "use a SafeCast helper that reverts when the value does not fit."
+        ),
+        flagged=_sol(
+            """
+            contract Staking {
+                struct Stake {
+                    uint128 amount;
+                    uint128 rewards;
+                }
+
+                mapping(address => Stake) public stakes;
+
+                function stake(uint256 amount) external {
+                    stakes[msg.sender].amount += uint128(amount);
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Staking {
+                struct Stake {
+                    uint128 amount;
+                    uint128 rewards;
+                }
+
+                mapping(address => Stake) public stakes;
+
+                function stake(uint256 amount) external {
+                    require(amount <= type(uint128).max, "amount too large");
+                    stakes[msg.sender].amount += uint128(amount);
+                }
+            }
+            """
+        ),
+    ),
 )
 
 
