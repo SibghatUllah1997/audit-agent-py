@@ -596,3 +596,24 @@ def test_unsafe_downcast_rule_is_documented_and_day_85_is_done() -> None:
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 85: Add rule A052" in roadmap
     assert "# Phase 13" in roadmap
+
+
+def test_hardcoded_decimals_rule_is_documented_and_day_86_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A053 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A053" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 86: Add rule A053" in roadmap
+    assert "# Phase 13" in roadmap
+
+
+def test_group_by_flag_is_documented_and_day_87_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "`--group-by rule|file`" in text
+    assert "SIBAUDIT_GROUP_BY" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "`--group-by rule|file`" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 87: Add `--group-by rule|file`" in roadmap
+    assert "# Phase 13" in roadmap
