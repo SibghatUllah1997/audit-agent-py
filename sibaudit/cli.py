@@ -28,6 +28,7 @@ from .filters import (
     should_fail,
 )
 from .gitlab import format_gitlab
+from .groupby import GroupByError, format_grouped_text, parse_group_by
 from .junit import format_junit
 from .markdown import format_markdown
 from .ndjson import format_ndjson
@@ -304,6 +305,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "If omitted, SIBAUDIT_SORT is read."
         ),
     )
+    parser.add_argument(
+        "--group-by",
+        metavar="KEY",
+        default=None,
+        dest="group_by",
+        help=(
+            "In the default text report, print a heading per KEY before the "
+            "findings in that group: 'rule' or 'file'. Other formats ignore this. "
+            "If omitted, SIBAUDIT_GROUP_BY is read."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -379,6 +391,13 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(2)
     if sort_mode is not None:
         findings = sort_findings(findings, sort_mode)
+    try:
+        group_by = parse_group_by(
+            ns.group_by if ns.group_by is not None else os.environ.get("SIBAUDIT_GROUP_BY")
+        )
+    except GroupByError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
     root = Path.cwd().resolve()
     if ns.update_baseline and ns.write_baseline:
         print("error: use --update-baseline or --write-baseline, not both", file=sys.stderr)
@@ -448,7 +467,13 @@ def main(argv: list[str] | None = None) -> None:
     output = ns.output or os.environ.get("SIBAUDIT_OUTPUT")
     output_path = Path(output) if output and str(output).strip() else None
     preserve_order = sort_mode is not None
-    _print_findings(findings, ns.format, output_path, preserve_order=preserve_order)
+    _print_findings(
+        findings,
+        ns.format,
+        output_path,
+        preserve_order=preserve_order,
+        group_by=group_by,
+    )
     if _summary_wanted(ns.summary) and not _summary_on_stdout(
         findings, ns.format, output_path
     ):
@@ -522,12 +547,15 @@ def _print_findings(
     output_path: Path | None = None,
     *,
     preserve_order: bool = False,
+    group_by: str | None = None,
 ) -> None:
     if output_path is None:
-        _write_findings(findings, fmt, sys.stdout, preserve_order=preserve_order)
+        _write_findings(
+            findings, fmt, sys.stdout, preserve_order=preserve_order, group_by=group_by
+        )
         return
     buf = io.StringIO()
-    _write_findings(findings, fmt, buf, preserve_order=preserve_order)
+    _write_findings(findings, fmt, buf, preserve_order=preserve_order, group_by=group_by)
     try:
         output_path.write_text(buf.getvalue(), encoding="utf-8")
     except OSError as exc:
@@ -541,6 +569,7 @@ def _write_findings(
     out: io.TextIOBase,
     *,
     preserve_order: bool = False,
+    group_by: str | None = None,
 ) -> None:
     if fmt == "json":
         import json
@@ -591,11 +620,14 @@ def _write_findings(
     if fmt == "summary":
         print(format_summary(findings), file=out)
         return
-    for f in findings:
-        rel = str(Path(f.file_path))
-        print(f"{rel}:{f.line_number}: {f.code} {f.message}", file=out)
-        if f.suggestion:
-            print(f"    hint: {f.suggestion}", file=out)
+    if group_by and findings:
+        print(format_grouped_text(findings, group_by), file=out)
+    else:
+        for f in findings:
+            rel = str(Path(f.file_path))
+            print(f"{rel}:{f.line_number}: {f.code} {f.message}", file=out)
+            if f.suggestion:
+                print(f"    hint: {f.suggestion}", file=out)
     if findings:
         print(file=out)
         print(format_summary(findings), file=out)

@@ -158,6 +158,7 @@ Notes
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
 - `--sort severity|path|rule` (and `SIBAUDIT_SORT`) chooses the order findings are printed.
+- `--group-by rule|file` (and `SIBAUDIT_GROUP_BY`) prints a heading per rule or file in the text report.
 - Exit code is 1 when findings exist, else 0.
 
 Rule explanations
@@ -515,6 +516,14 @@ Finding order
 
 ```bash
 python3 -m sibaudit --sort severity path/to/contracts
+```
+
+Grouped text report
+
+`--group-by rule` prints a heading `A001 (n)` then the findings for that rule; `--group-by file` prints one heading per path. The default `path:line: CODE message` lines stay the same, so you can still grep them. JSON and the other formats ignore this flag. If the flag is omitted, `SIBAUDIT_GROUP_BY` is read. Combine with `--sort` to order findings inside each group.
+
+```bash
+python3 -m sibaudit --group-by rule path/to/contracts
 ```
 
 - Paths are relative to the current directory. Source text is XML-escaped, so a `<` in code cannot break the report.
