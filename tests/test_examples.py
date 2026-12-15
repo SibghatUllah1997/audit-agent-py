@@ -317,3 +317,11 @@ def test_sample_contract_flags_fixed_gas_call() -> None:
     assert len(hits) == 1
     assert "gas: 50000" in hits[0].line_text
     assert hits[0].severity == "LOW"
+
+
+def test_sample_contract_flags_unsafe_downcast() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A052"]
+    assert len(hits) == 1
+    assert "uint128(amount)" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"
