@@ -2447,3 +2447,47 @@ contract Vault {
     }
 }
 ```
+
+## A054: `msg.sender` read directly in an ERC2771Context contract
+
+Severity: **MEDIUM**
+
+With ERC-2771 meta-transactions a trusted forwarder submits the call and appends the real user's address to calldata. `_msgSender()` reads that address, but `msg.sender` is still the forwarder. A contract that inherits `ERC2771Context` and checks or credits `msg.sender` treats every relayed call as coming from the forwarder, so balances land on the wrong account and access checks pass or fail for the wrong caller.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+import {ERC2771Context} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
+
+contract Points is ERC2771Context {
+    mapping(address => uint256) public points;
+
+    constructor(address forwarder) ERC2771Context(forwarder) {}
+
+    function earn(uint256 amount) external {
+        points[msg.sender] += amount;
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+import {ERC2771Context} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
+
+contract Points is ERC2771Context {
+    mapping(address => uint256) public points;
+
+    constructor(address forwarder) ERC2771Context(forwarder) {}
+
+    function earn(uint256 amount) external {
+        points[_msgSender()] += amount;
+    }
+}
+```

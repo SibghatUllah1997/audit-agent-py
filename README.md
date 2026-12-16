@@ -66,6 +66,7 @@ Rules
 | A051 | LOW      | Low-level `call` with a hardcoded `gas:` value |
 | A052 | MEDIUM   | Caller-supplied integer cast to a smaller type without a bound check |
 | A053 | MEDIUM   | Token amount scaled with a hardcoded `1e18` / `10**18` instead of `decimals()` |
+| A054 | MEDIUM   | `msg.sender` read directly in a contract that inherits `ERC2771Context` |
 
 Install
 - Python 3.11+
