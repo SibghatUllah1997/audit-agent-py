@@ -3,6 +3,8 @@
 ## 2026-12-16
 - Added rule A054 to flag `msg.sender` in a contract that inherits `ERC2771Context` (also the upgradeable version, `ERC2771Recipient` and `BaseRelayRecipient`, directly or through a same-file parent). On a relayed call `msg.sender` is the forwarder, not the user who signed, so credits and access checks hit the wrong account. The `_msgSender()` / `_msgData()` overrides, `isTrustedForwarder(msg.sender)` checks, the base contract itself, comments, strings and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Marked day 88 complete on the roadmap, which finishes phase 13.
+- Added rules A055 and A056 for `delete` that does not clear mappings: wiping a mapping (`delete balances`, a mapping field, or an inner mapping after peeling some keys) is a no-op, and deleting a struct still leaves nested mapping keys such as leftover approvals. Deleting a known key, a struct with no mapping, comments, strings and `// sibaudit:ignore-next-line` stay quiet.
+- Added samples for both rules to `examples/Vulnerable.sol` and fix hints. Started phase 14 on the roadmap (days 89 to 92) and marked days 89 and 90 complete.
 
 ## 2026-12-15
 - Started phase 13 on the roadmap (days 85 to 88): an unsafe downcast rule, a hardcoded decimals rule, `--group-by` and an ERC-2771 sender rule.

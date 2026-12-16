@@ -341,3 +341,19 @@ def test_sample_contract_flags_erc2771_raw_sender() -> None:
     assert len(hits) == 1
     assert "points[msg.sender]" in hits[0].line_text
     assert hits[0].severity == "MEDIUM"
+
+
+def test_sample_contract_flags_delete_whole_mapping() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A055"]
+    assert len(hits) == 1
+    assert "delete balances" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"
+
+
+def test_sample_contract_flags_delete_struct_with_mapping() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A056"]
+    assert len(hits) == 1
+    assert "delete accounts[user]" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"

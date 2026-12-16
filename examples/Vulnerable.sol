@@ -552,3 +552,28 @@ contract RelayedPoints is ERC2771Context {
         points[msg.sender] += amount;
     }
 }
+
+// delete on a mapping does not iterate keys, so every balance stays.
+contract MappingWipe {
+    mapping(address => uint256) public balances;
+
+    function clearAll() external {
+        // A055
+        delete balances;
+    }
+}
+
+// delete on a struct skips mapping members, so leftover approvals stay.
+contract NestedWipe {
+    struct Account {
+        uint256 balance;
+        mapping(address => bool) approved;
+    }
+
+    mapping(address => Account) public accounts;
+
+    function close(address user) external {
+        // A056
+        delete accounts[user];
+    }
+}

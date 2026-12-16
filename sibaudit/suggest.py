@@ -414,6 +414,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Delete each mapping key, or bump a nonce; delete on the map itself does nothing.",
         (),
     ),
+    (
+        "A056",
+        "Delete each nested mapping key, or move that data out of the struct.",
+        (),
+    ),
 )
 
 

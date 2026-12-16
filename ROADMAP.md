@@ -148,3 +148,12 @@ Integer truncation, decimals assumptions and meta-tx sender bugs, plus a group-b
 - [x] Day 86: Add rule A053: token amounts scaled with a hardcoded `1e18` / `10**18` instead of the token's `decimals()`
 - [x] Day 87: Add `--group-by rule|file` so text output prints one heading per rule or file
 - [x] Day 88: Add rule A054: `msg.sender` read directly in a contract that inherits `ERC2771Context` (should use `_msgSender()`)
+
+# Phase 14
+
+`delete` does not clear mappings. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 89: Add rule A055: `delete` of a mapping-typed variable (keys and values stay)
+- [x] Day 90: Add rule A056: `delete` of a struct that contains a mapping (nested mapping is not cleared)
+- [ ] Day 91: Add rule A057: ERC-4626 first deposit mints shares 1:1 when `totalSupply()` is 0 (inflation attack)
+- [ ] Day 92: Add `--max-findings N` to cap how many findings are printed (CI logs)

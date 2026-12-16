@@ -5217,6 +5217,42 @@ def _detect_delete_whole_mapping(
         )
 
 
+def _detect_delete_struct_with_mapping(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # `delete account` / `delete accounts[user]` zeroes uint and address
+    # members, but mapping members are skipped, so leftover approvals or
+    # balances stay reachable under the same key.
+    types = _build_delete_types(lines)
+    if not types.variables:
+        return
+    source = "\n".join(_code_only_lines(lines))
+    message = (
+        "delete of a struct does not clear mapping members; leftover keys stay. "
+        "Delete each nested mapping key, or keep that data in a separate mapping."
+    )
+    reported: set[int] = set()
+    for target in _iter_delete_targets(source):
+        if ignore_next_lines and target.line_number in ignore_next_lines:
+            continue
+        if target.line_number in reported:
+            continue
+        deleted = _deleted_type(target, types)
+        if deleted is None or deleted[0] != "struct":
+            continue
+        if not types.has_nested_mapping.get(deleted[1]):
+            continue
+        reported.add(target.line_number)
+        yield Finding(
+            file_path=file_path,
+            line_number=target.line_number,
+            code="A056",
+            severity="MEDIUM",
+            message=message,
+            line_text=lines[target.line_number - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -5273,6 +5309,7 @@ _DETECTORS = (
     _detect_hardcoded_token_decimals,
     _detect_erc2771_raw_msg_sender,
     _detect_delete_whole_mapping,
+    _detect_delete_struct_with_mapping,
 )
 
 
@@ -5333,6 +5370,7 @@ _DETECTOR_CODE = {
     _detect_hardcoded_token_decimals: "A053",
     _detect_erc2771_raw_msg_sender: "A054",
     _detect_delete_whole_mapping: "A055",
+    _detect_delete_struct_with_mapping: "A056",
 }
 
 

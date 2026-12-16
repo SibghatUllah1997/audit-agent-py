@@ -2527,3 +2527,49 @@ contract Ledger {
     }
 }
 ```
+
+## A056: `delete` of a struct that contains a mapping (nested keys stay)
+
+Severity: **MEDIUM**
+
+`delete` on a struct walks value-type members and zeroes them, but it skips mapping members. `delete accounts[user]` therefore leaves `accounts[user].approved[op]` intact, so a closed account can still look authorized. Delete each nested key you know, or store nested data in a top-level mapping that you can version.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Registry {
+    struct Account {
+        uint256 balance;
+        mapping(address => bool) approved;
+    }
+
+    mapping(address => Account) public accounts;
+
+    function close(address user) external {
+        delete accounts[user];
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Registry {
+    struct Account {
+        uint256 balance;
+        address approved;
+    }
+
+    mapping(address => Account) public accounts;
+
+    function close(address user) external {
+        delete accounts[user];
+    }
+}
+```

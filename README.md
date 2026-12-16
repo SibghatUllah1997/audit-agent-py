@@ -68,6 +68,7 @@ Rules
 | A053 | MEDIUM   | Token amount scaled with a hardcoded `1e18` / `10**18` instead of `decimals()` |
 | A054 | MEDIUM   | `msg.sender` read directly in a contract that inherits `ERC2771Context` |
 | A055 | MEDIUM   | `delete` of a mapping-typed variable (keys and values stay) |
+| A056 | MEDIUM   | `delete` of a struct that contains a mapping (nested keys stay) |
 
 Install
 - Python 3.11+

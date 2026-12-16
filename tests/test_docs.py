@@ -626,4 +626,20 @@ def test_erc2771_sender_rule_is_documented_and_day_88_is_done() -> None:
     assert "A054" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 88: Add rule A054" in roadmap
-    assert "- [ ] Day" not in roadmap.split("# Phase 13", 1)[1]
+    phase13 = roadmap.split("# Phase 13", 1)[1]
+    if "# Phase 14" in phase13:
+        phase13 = phase13.split("# Phase 14", 1)[0]
+    assert "- [ ] Day" not in phase13
+
+
+def test_delete_mapping_rules_are_documented_and_days_89_90_are_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A055 | MEDIUM" in text
+    assert "| A056 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A055" in changelog
+    assert "A056" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 89: Add rule A055" in roadmap
+    assert "- [x] Day 90: Add rule A056" in roadmap
+    assert "# Phase 14" in roadmap
