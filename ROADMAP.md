@@ -147,4 +147,4 @@ Integer truncation, decimals assumptions and meta-tx sender bugs, plus a group-b
 - [x] Day 85: Add rule A052: caller-supplied integer cast to a smaller type (`uint128(amount)`) with no bound check before it
 - [x] Day 86: Add rule A053: token amounts scaled with a hardcoded `1e18` / `10**18` instead of the token's `decimals()`
 - [x] Day 87: Add `--group-by rule|file` so text output prints one heading per rule or file
-- [ ] Day 88: Add rule A054: `msg.sender` read directly in a contract that inherits `ERC2771Context` (should use `_msgSender()`)
+- [x] Day 88: Add rule A054: `msg.sender` read directly in a contract that inherits `ERC2771Context` (should use `_msgSender()`)

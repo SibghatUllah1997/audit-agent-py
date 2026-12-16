@@ -617,3 +617,13 @@ def test_group_by_flag_is_documented_and_day_87_is_done() -> None:
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 87: Add `--group-by rule|file`" in roadmap
     assert "# Phase 13" in roadmap
+
+
+def test_erc2771_sender_rule_is_documented_and_day_88_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A054 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A054" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 88: Add rule A054" in roadmap
+    assert "- [ ] Day" not in roadmap.split("# Phase 13", 1)[1]

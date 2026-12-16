@@ -404,6 +404,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Scale with 10 ** token.decimals() instead of a hardcoded 1e18 / 10**18.",
         (),
     ),
+    (
+        "A054",
+        "Read the caller with _msgSender() instead of msg.sender in an ERC2771Context contract.",
+        (),
+    ),
 )
 
 

@@ -4729,6 +4729,70 @@ def _detect_hardcoded_token_decimals(
             )
 
 
+# Meta-transaction bases that replace msg.sender with _msgSender().
+ERC2771_BASE_NAMES = frozenset(
+    {
+        "ERC2771Context",
+        "ERC2771ContextUpgradeable",
+        "ERC2771Recipient",
+        "BaseRelayRecipient",
+    }
+)
+MSG_SENDER_PATTERN = re.compile(r"(?<![\w.])msg\s*\.\s*sender\b")
+# Places that are meant to see the raw caller: the sender overrides themselves
+# and a check that the caller is the forwarder.
+ERC2771_RAW_SENDER_FUNCTIONS = frozenset({"_msgSender", "_msgData", "_contextSuffixLength"})
+FORWARDER_CHECK_PATTERN = re.compile(r"\b(?:isTrustedForwarder|trustedForwarder)\b")
+
+
+def _detect_erc2771_raw_msg_sender(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # Behind a trusted forwarder msg.sender is the forwarder, not the user who
+    # signed the request. A contract that opts into ERC-2771 should read
+    # _msgSender() everywhere, or relayed calls act as the forwarder.
+    contracts = [c for c in _iter_contracts(lines) if c.kind == "contract"]
+    if not contracts:
+        return
+    by_name = {c.name: c for c in contracts}
+    code_lines = _code_only_lines(lines)
+    functions = list(_iter_functions(lines, include_constructors=True))
+    for contract in contracts:
+        if contract.name in ERC2771_BASE_NAMES:
+            continue
+        family = _contract_family_names(contract, by_name)
+        if not family & ERC2771_BASE_NAMES:
+            continue
+        skipped: set[int] = set()
+        for func in functions:
+            if func.name not in ERC2771_RAW_SENDER_FUNCTIONS:
+                continue
+            if contract.start_line <= func.start_line <= contract.end_line:
+                skipped.update(range(func.start_line, func.end_line + 1))
+        for line_no in range(contract.start_line, contract.end_line + 1):
+            if line_no in skipped:
+                continue
+            code = code_lines[line_no - 1]
+            if not MSG_SENDER_PATTERN.search(code):
+                continue
+            if FORWARDER_CHECK_PATTERN.search(code):
+                continue
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A054",
+                severity="MEDIUM",
+                message=(
+                    f'Contract "{contract.name}" supports meta-transactions (ERC-2771) but '
+                    "reads msg.sender directly; for a relayed call that is the forwarder, "
+                    "not the user. Use _msgSender() instead."
+                ),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4783,6 +4847,7 @@ _DETECTORS = (
     _detect_fixed_gas_call,
     _detect_unsafe_param_downcast,
     _detect_hardcoded_token_decimals,
+    _detect_erc2771_raw_msg_sender,
 )
 
 
@@ -4841,6 +4906,7 @@ _DETECTOR_CODE = {
     _detect_fixed_gas_call: "A051",
     _detect_unsafe_param_downcast: "A052",
     _detect_hardcoded_token_decimals: "A053",
+    _detect_erc2771_raw_msg_sender: "A054",
 }
 
 

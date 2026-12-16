@@ -542,3 +542,13 @@ contract HardcodedDecimals {
         shares[msg.sender] += amount * 1e18;
     }
 }
+
+// Opts into meta-transactions but still credits msg.sender, which is the forwarder on relayed calls.
+contract RelayedPoints is ERC2771Context {
+    mapping(address => uint256) public points;
+
+    function earn(uint256 amount) external {
+        // A054
+        points[msg.sender] += amount;
+    }
+}
