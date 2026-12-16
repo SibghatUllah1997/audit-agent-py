@@ -333,3 +333,11 @@ def test_sample_contract_flags_hardcoded_token_decimals() -> None:
     assert len(hits) == 1
     assert "1e18" in hits[0].line_text
     assert hits[0].severity == "MEDIUM"
+
+
+def test_sample_contract_flags_erc2771_raw_sender() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A054"]
+    assert len(hits) == 1
+    assert "points[msg.sender]" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"
