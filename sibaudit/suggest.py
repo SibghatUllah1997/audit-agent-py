@@ -409,6 +409,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Read the caller with _msgSender() instead of msg.sender in an ERC2771Context contract.",
         (),
     ),
+    (
+        "A055",
+        "Delete each mapping key, or bump a nonce; delete on the map itself does nothing.",
+        (),
+    ),
 )
 
 

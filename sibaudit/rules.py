@@ -2382,6 +2382,41 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A055",
+        severity="MEDIUM",
+        title="`delete` of a mapping-typed variable (keys and values stay)",
+        rationale=(
+            "`delete` resets value types to zero, but it does not iterate a mapping. "
+            "`delete balances` is a no-op: every key still holds its old value. The same "
+            "happens for a mapping field (`delete account.operators`) and for an inner "
+            "mapping after peeling some keys (`delete nested[user]` when the value is "
+            "itself a mapping). Delete each key you know, or bump a nonce / epoch and "
+            "treat stale keys as empty."
+        ),
+        flagged=_sol(
+            """
+            contract Ledger {
+                mapping(address => uint256) public balances;
+
+                function clearAll() external {
+                    delete balances;
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Ledger {
+                mapping(address => uint256) public balances;
+
+                function clearOne(address user) external {
+                    delete balances[user];
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

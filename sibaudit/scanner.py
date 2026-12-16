@@ -4793,6 +4793,430 @@ def _detect_erc2771_raw_msg_sender(
             )
 
 
+# Solidity `delete` does not clear mappings. `delete balances` is a no-op, and
+# `delete accounts[user]` leaves nested mapping members on the struct in place.
+_GROUP_OPEN = {"(": ")", "[": "]", "{": "}"}
+_GROUP_CLOSE = {")": "(", "]": "[", "}": "{"}
+_TYPE_DECL_LEAD = frozenset(
+    {
+        "struct",
+        "enum",
+        "contract",
+        "interface",
+        "library",
+        "function",
+        "event",
+        "error",
+        "modifier",
+        "mapping",
+    }
+)
+_TYPE_KEYWORDS = (
+    "public",
+    "private",
+    "internal",
+    "storage",
+    "memory",
+    "calldata",
+    "transient",
+    "constant",
+    "immutable",
+)
+_IDENT_RE = re.compile(r"[A-Za-z_]\w*")
+_DELETE_RE = re.compile(r"\bdelete\b")
+_MAPPING_RE = re.compile(r"\bmapping\b")
+_STRUCT_DEF_RE = re.compile(r"\bstruct\s+(?P<name>[A-Za-z_]\w*)")
+_ARRAY_SUFFIX_RE = re.compile(r"\[\s*\]\s*$")
+_WORD_BEFORE_RE = re.compile(r"([A-Za-z_]\w*)\s*$")
+
+
+def _skip_ws(text: str, index: int) -> int:
+    n = len(text)
+    while index < n and text[index] in " \t\r\n":
+        index += 1
+    return index
+
+
+def _skip_balanced(text: str, open_index: int) -> int | None:
+    """Index just after the matching closer for ``text[open_index]``, or None."""
+    if open_index >= len(text) or text[open_index] not in _GROUP_OPEN:
+        return None
+    stack = [_GROUP_OPEN[text[open_index]]]
+    for index in range(open_index + 1, len(text)):
+        char = text[index]
+        if char in _GROUP_OPEN:
+            stack.append(_GROUP_OPEN[char])
+        elif char in _GROUP_CLOSE:
+            if not stack or stack[-1] != char:
+                return None
+            stack.pop()
+            if not stack:
+                return index + 1
+    return None
+
+
+def _first_top_level_arrow_value(inner: str) -> str:
+    """Type after the first ``=>`` at depth 0 in a mapping key/value list."""
+    depth = 0
+    for index, char in enumerate(inner):
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif depth == 0 and inner.startswith("=>", index):
+            return inner[index + 2 :].strip()
+    return ""
+
+
+def _parse_sol_type(text: str, struct_names: set[str]) -> tuple | None:
+    """Turn a type string into nested ``(kind, payload)`` tuples."""
+    text = text.strip()
+    arrays = 0
+    while True:
+        suffix = _ARRAY_SUFFIX_RE.search(text)
+        if suffix is None:
+            break
+        arrays += 1
+        text = text[: suffix.start()].rstrip()
+    if text.startswith("mapping"):
+        rest = text[len("mapping") :].lstrip()
+        if not rest.startswith("("):
+            return None
+        close = _skip_balanced(rest, 0)
+        if close is None:
+            return None
+        value_raw = _first_top_level_arrow_value(rest[1 : close - 1])
+        inner = _parse_sol_type(value_raw, struct_names)
+        if inner is None:
+            return None
+        parsed: tuple = ("mapping", inner)
+    else:
+        ident = _IDENT_RE.match(text)
+        if ident is None:
+            return None
+        name = ident.group(0)
+        parsed = ("struct", name) if name in struct_names else ("other", name)
+    for _ in range(arrays):
+        parsed = ("array", parsed)
+    return parsed
+
+
+def _peel_indexes(typ: tuple, count: int) -> tuple | None:
+    current: tuple | None = typ
+    for _ in range(count):
+        if current is None or current[0] not in {"mapping", "array"}:
+            return None
+        current = current[1]
+    return current
+
+
+@dataclass(frozen=True)
+class _DeleteTarget:
+    line_number: int
+    root: str
+    root_indexes: int
+    fields: tuple[tuple[str, int], ...]
+
+
+@dataclass
+class _DeleteTypes:
+    structs: dict[str, dict[str, tuple]]
+    variables: dict[str, tuple]
+    has_nested_mapping: dict[str, bool]
+
+
+def _blank_brace_bodies(source: str, keyword: str) -> str:
+    """Replace struct/enum bodies with spaces so field names are not variables."""
+    chars = list(source)
+    for match in re.finditer(rf"\b{keyword}\s+[A-Za-z_]\w*", source):
+        index = _skip_ws(source, match.end())
+        if index >= len(source) or source[index] != "{":
+            continue
+        end = _skip_balanced(source, index)
+        if end is None:
+            continue
+        for pos in range(index, end):
+            if chars[pos] != "\n":
+                chars[pos] = " "
+    return "".join(chars)
+
+
+def _parse_struct_fields(body: str, struct_names: set[str]) -> dict[str, tuple]:
+    fields: dict[str, tuple] = {}
+    for chunk in body.split(";"):
+        piece = chunk.strip()
+        if not piece:
+            continue
+        ident_matches = list(_IDENT_RE.finditer(piece))
+        if len(ident_matches) < 2:
+            continue
+        name = ident_matches[-1].group(0)
+        type_text = piece[: ident_matches[-1].start()].strip()
+        for keyword in _TYPE_KEYWORDS:
+            type_text = re.sub(rf"\b{keyword}\b", " ", type_text)
+        parsed = _parse_sol_type(type_text, struct_names)
+        if parsed is not None:
+            fields[name] = parsed
+    return fields
+
+
+def _collect_structs(source: str) -> dict[str, dict[str, tuple]]:
+    names: list[str] = []
+    bodies: dict[str, str] = {}
+    for match in _STRUCT_DEF_RE.finditer(source):
+        index = _skip_ws(source, match.end())
+        if index >= len(source) or source[index] != "{":
+            continue
+        end = _skip_balanced(source, index)
+        if end is None:
+            continue
+        name = match.group("name")
+        names.append(name)
+        bodies[name] = source[index + 1 : end - 1]
+    name_set = set(names)
+    return {name: _parse_struct_fields(bodies[name], name_set) for name in names}
+
+
+def _struct_has_nested_mapping(
+    name: str, structs: dict[str, dict[str, tuple]], memo: dict[str, bool], stack: set[str]
+) -> bool:
+    if name in memo:
+        return memo[name]
+    if name in stack:
+        return False
+    stack.add(name)
+    found = False
+    for field_type in structs.get(name, {}).values():
+        if _type_contains_mapping(field_type, structs, memo, stack):
+            found = True
+            break
+    stack.remove(name)
+    memo[name] = found
+    return found
+
+
+def _type_contains_mapping(
+    typ: tuple,
+    structs: dict[str, dict[str, tuple]],
+    memo: dict[str, bool],
+    stack: set[str],
+) -> bool:
+    kind, payload = typ
+    if kind == "mapping":
+        return True
+    if kind == "array":
+        return _type_contains_mapping(payload, structs, memo, stack)
+    if kind == "struct":
+        return _struct_has_nested_mapping(payload, structs, memo, stack)
+    return False
+
+
+def _skip_type_keywords(source: str, index: int) -> int:
+    while True:
+        index = _skip_ws(source, index)
+        matched = False
+        for keyword in _TYPE_KEYWORDS:
+            end = index + len(keyword)
+            if source.startswith(keyword, index) and (
+                end == len(source) or not (source[end].isalnum() or source[end] == "_")
+            ):
+                index = end
+                matched = True
+                break
+        if not matched:
+            return index
+
+
+def _decl_name_at(source: str, index: int) -> tuple[str, int] | None:
+    index = _skip_type_keywords(source, index)
+    match = _IDENT_RE.match(source, index)
+    if match is None:
+        return None
+    end = match.end()
+    nxt = _skip_ws(source, end)
+    if nxt < len(source) and source[nxt] not in ";=, )":
+        return None
+    return match.group(0), end
+
+
+def _previous_word(source: str, index: int) -> str:
+    match = _WORD_BEFORE_RE.search(source, 0, index)
+    return match.group(1) if match else ""
+
+
+def _preceded_by_arrow(source: str, index: int) -> bool:
+    pos = index
+    while pos > 0 and source[pos - 1] in " \t\r\n":
+        pos -= 1
+    return pos >= 2 and source[pos - 2 : pos] == "=>"
+
+
+def _collect_mapping_variables(source: str, struct_names: set[str]) -> dict[str, tuple]:
+    variables: dict[str, tuple] = {}
+    for match in _MAPPING_RE.finditer(source):
+        after = _skip_ws(source, match.end())
+        if after >= len(source) or source[after] != "(":
+            continue
+        close = _skip_balanced(source, after)
+        if close is None:
+            continue
+        parsed = _parse_sol_type(source[match.start() : close], struct_names)
+        if parsed is None:
+            continue
+        decl = _decl_name_at(source, close)
+        if decl is None:
+            continue
+        variables[decl[0]] = parsed
+    return variables
+
+
+def _collect_named_type_variables(
+    source: str, struct_names: set[str], skip: set[str]
+) -> dict[str, tuple]:
+    variables: dict[str, tuple] = {}
+    if not struct_names:
+        return variables
+    names = "|".join(sorted(struct_names, key=len, reverse=True))
+    pattern = re.compile(rf"\b(?P<type>{names})\b")
+    for match in pattern.finditer(source):
+        if match.group("type") in skip:
+            continue
+        if _preceded_by_arrow(source, match.start()):
+            continue
+        if _previous_word(source, match.start()) in _TYPE_DECL_LEAD:
+            continue
+        index = match.end()
+        arrays = 0
+        while True:
+            index = _skip_ws(source, index)
+            if index < len(source) and source[index] == "[":
+                close = _skip_balanced(source, index)
+                if close is None:
+                    break
+                arrays += 1
+                index = close
+                continue
+            break
+        decl = _decl_name_at(source, index)
+        if decl is None or decl[0] in struct_names:
+            continue
+        parsed: tuple = ("struct", match.group("type"))
+        for _ in range(arrays):
+            parsed = ("array", parsed)
+        variables[decl[0]] = parsed
+    return variables
+
+
+def _build_delete_types(lines: list[str]) -> _DeleteTypes:
+    source = "\n".join(_code_only_lines(lines))
+    structs = _collect_structs(source)
+    struct_names = set(structs)
+    stripped = _blank_brace_bodies(_blank_brace_bodies(source, "struct"), "enum")
+    variables = _collect_mapping_variables(stripped, struct_names)
+    skip = set(variables)
+    variables.update(_collect_named_type_variables(stripped, struct_names, skip))
+    memo: dict[str, bool] = {}
+    nested = {
+        name: _struct_has_nested_mapping(name, structs, memo, set()) for name in structs
+    }
+    return _DeleteTypes(structs=structs, variables=variables, has_nested_mapping=nested)
+
+
+def _count_indexers(source: str, index: int) -> tuple[int, int]:
+    count = 0
+    while True:
+        index = _skip_ws(source, index)
+        if index >= len(source) or source[index] != "[":
+            return count, index
+        close = _skip_balanced(source, index)
+        if close is None:
+            return count, index
+        count += 1
+        index = close
+
+
+def _iter_delete_targets(source: str) -> Iterator[_DeleteTarget]:
+    for match in _DELETE_RE.finditer(source):
+        index = _skip_ws(source, match.end())
+        ident = _IDENT_RE.match(source, index)
+        if ident is None:
+            continue
+        root = ident.group(0)
+        index = ident.end()
+        root_indexes, index = _count_indexers(source, index)
+        fields: list[tuple[str, int]] = []
+        while True:
+            nxt = _skip_ws(source, index)
+            if nxt >= len(source) or source[nxt] != ".":
+                break
+            nxt = _skip_ws(source, nxt + 1)
+            field = _IDENT_RE.match(source, nxt)
+            if field is None:
+                break
+            index = field.end()
+            n_idx, index = _count_indexers(source, index)
+            fields.append((field.group(0), n_idx))
+        yield _DeleteTarget(
+            line_number=source.count("\n", 0, match.start()) + 1,
+            root=root,
+            root_indexes=root_indexes,
+            fields=tuple(fields),
+        )
+
+
+def _deleted_type(target: _DeleteTarget, types: _DeleteTypes) -> tuple | None:
+    current = types.variables.get(target.root)
+    if current is None:
+        return None
+    current = _peel_indexes(current, target.root_indexes)
+    if current is None:
+        return None
+    for field_name, n_idx in target.fields:
+        if current[0] != "struct":
+            return None
+        field_type = types.structs.get(current[1], {}).get(field_name)
+        if field_type is None:
+            return None
+        current = _peel_indexes(field_type, n_idx)
+        if current is None:
+            return None
+    return current
+
+
+def _detect_delete_whole_mapping(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # `delete mappingVar` does not wipe keys. The same is true of a mapping
+    # field (`delete account.operators`) and of an inner mapping left after
+    # peeling some keys (`delete nested[user]` when the value is a mapping).
+    types = _build_delete_types(lines)
+    if not types.variables:
+        return
+    source = "\n".join(_code_only_lines(lines))
+    message = (
+        "delete on a mapping has no effect; the keys and values stay. "
+        "Delete each key, or bump a nonce / epoch instead of wiping the map."
+    )
+    reported: set[int] = set()
+    for target in _iter_delete_targets(source):
+        if ignore_next_lines and target.line_number in ignore_next_lines:
+            continue
+        if target.line_number in reported:
+            continue
+        deleted = _deleted_type(target, types)
+        if deleted is None or deleted[0] != "mapping":
+            continue
+        reported.add(target.line_number)
+        yield Finding(
+            file_path=file_path,
+            line_number=target.line_number,
+            code="A055",
+            severity="MEDIUM",
+            message=message,
+            line_text=lines[target.line_number - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -4848,6 +5272,7 @@ _DETECTORS = (
     _detect_unsafe_param_downcast,
     _detect_hardcoded_token_decimals,
     _detect_erc2771_raw_msg_sender,
+    _detect_delete_whole_mapping,
 )
 
 
@@ -4907,6 +5332,7 @@ _DETECTOR_CODE = {
     _detect_unsafe_param_downcast: "A052",
     _detect_hardcoded_token_decimals: "A053",
     _detect_erc2771_raw_msg_sender: "A054",
+    _detect_delete_whole_mapping: "A055",
 }
 
 
