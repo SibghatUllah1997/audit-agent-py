@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16
+- Added rule A054 to flag `msg.sender` in a contract that inherits `ERC2771Context` (also the upgradeable version, `ERC2771Recipient` and `BaseRelayRecipient`, directly or through a same-file parent). On a relayed call `msg.sender` is the forwarder, not the user who signed, so credits and access checks hit the wrong account. The `_msgSender()` / `_msgData()` overrides, `isTrustedForwarder(msg.sender)` checks, the base contract itself, comments, strings and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 88 complete on the roadmap, which finishes phase 13.
+
 ## 2026-12-15
 - Started phase 13 on the roadmap (days 85 to 88): an unsafe downcast rule, a hardcoded decimals rule, `--group-by` and an ERC-2771 sender rule.
 - Added rule A052 to flag an explicit cast of a function argument to a smaller integer type, like `uint128(amount)` when `amount` is a `uint256`. Solidity 0.8 checks arithmetic but not explicit casts, so a big value is cut down to its low bits with no revert. A `require` / `if` that compares the argument before the cast, SafeCast helpers, same-size or wider casts and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
