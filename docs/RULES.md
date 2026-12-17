@@ -2573,3 +2573,38 @@ contract Registry {
     }
 }
 ```
+
+## A057: ERC-4626 first deposit mints shares 1:1 when `totalSupply()` is 0
+
+Severity: **HIGH**
+
+When the first deposit gets shares equal to the assets it put in, an attacker can deposit a tiny amount, then send assets straight to the vault. That inflates the price of one share, so the next depositor's shares round down, sometimes to zero, and the attacker redeems their share for the victim's deposit. Pricing shares with virtual shares and assets, like `assets * (totalSupply() + 10 ** offset) / (totalAssets() + 1)`, or locking some dead shares on the first deposit makes the attack cost more than it pays.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    function convertToShares(uint256 assets) public view returns (uint256) {
+        if (totalSupply() == 0) {
+            return assets;
+        }
+        return (assets * totalSupply()) / totalAssets();
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    function convertToShares(uint256 assets) public view returns (uint256) {
+        return (assets * (totalSupply() + 1)) / (totalAssets() + 1);
+    }
+}
+```

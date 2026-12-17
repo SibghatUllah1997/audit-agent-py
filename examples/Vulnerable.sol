@@ -577,3 +577,14 @@ contract NestedWipe {
         delete accounts[user];
     }
 }
+
+// the first deposit gets shares 1:1, so a donation can inflate the share price.
+contract FirstDepositVault {
+    function convertToShares(uint256 assets) public view returns (uint256) {
+        if (totalSupply() == 0) {
+            // A057
+            return assets;
+        }
+        return (assets * totalSupply()) / totalAssets();
+    }
+}
