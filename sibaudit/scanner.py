@@ -5253,6 +5253,201 @@ def _detect_delete_struct_with_mapping(
         )
 
 
+
+# --- A057: ERC-4626 first deposit mints shares 1:1 when totalSupply() is 0 ---
+
+_SUPPLY_WORD = r"(?:total_?[sS]upply\s*\(\s*\)|_?totalSupply|_?supply)"
+_SUPPLY_ALIAS_RE = re.compile(
+    r"\b(?:uint\d*\s+)?(?P<name>[A-Za-z_]\w*)\s*=\s*(?:total_?[sS]upply|_totalSupply)\s*\(\s*\)"
+)
+_ZERO_LIT = r"(?:0|uint\d*\s*\(\s*0\s*\))"
+_VAULT_HINT_RE = re.compile(r"share|asset|vault|deposit", re.IGNORECASE)
+_DEAD_SHARES_RE = re.compile(
+    r"_?mint\s*\(\s*(?:address\s*\(\s*(?:0|0x0+)\s*\)|0x0+\b|address\s*\(\s*0x0*dead\s*\)|DEAD\b|dead\b)"
+)
+_BARE_NAME_RE = re.compile(r"\s*\(?\s*(?P<rhs>[A-Za-z_]\w*)\s*\)?\s*")
+_VIRTUAL_OFFSET_RE = re.compile(r"_decimalsOffset|VIRTUAL_(?:SHARES|ASSETS|OFFSET)")
+_ONE_TO_ONE_RE = re.compile(
+    r"(?:\breturn\s+|\b(?P<lhs>[A-Za-z_]\w*)\s*=(?!=)\s*)"
+    r"\(?\s*(?P<rhs>[A-Za-z_]\w*)\s*\)?\s*(?:[;:]|$)"
+)
+
+
+def _supply_conditions(body: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    words = [_SUPPLY_WORD]
+    for alias in _SUPPLY_ALIAS_RE.finditer(body):
+        words.append(re.escape(alias.group("name")))
+    word = r"\b(?:" + "|".join(words) + ")"
+    empty = re.compile(rf"(?:{word}\s*==\s*{_ZERO_LIT}|{_ZERO_LIT}\s*==\s*{word})")
+    nonempty = re.compile(rf"(?:{word}\s*(?:!=|>)\s*{_ZERO_LIT}|{_ZERO_LIT}\s*(?:!=|<)\s*{word})")
+    return empty, nonempty
+
+
+def _match_delim(text: str, open_index: int, opener: str, closer: str) -> int | None:
+    depth = 0
+    for i in range(open_index, len(text)):
+        if text[i] == opener:
+            depth += 1
+        elif text[i] == closer:
+            depth -= 1
+            if depth == 0:
+                return i
+    return None
+
+
+def _statement_end(text: str, index: int) -> int:
+    """End of one statement starting at index: a whole block, or up to ';'."""
+    index = _skip_ws(text, index)
+    if index < len(text) and text[index] == "{":
+        close = _match_delim(text, index, "{", "}")
+        return len(text) if close is None else close + 1
+    semi = text.find(";", index)
+    return len(text) if semi < 0 else semi + 1
+
+
+def _split_ternary(text: str, question: int) -> tuple[int, int] | None:
+    """Given the index of '?', return (index of its ':', end of the false branch)."""
+    depth = 0
+    nested = 0
+    for i in range(question + 1, len(text)):
+        ch = text[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                return None
+            depth -= 1
+        elif depth == 0 and ch == "?":
+            nested += 1
+        elif depth == 0 and ch == ":":
+            if nested:
+                nested -= 1
+                continue
+            j = i + 1
+            inner = 0
+            while j < len(text):
+                c = text[j]
+                if c in "([{":
+                    inner += 1
+                elif c in ")]}":
+                    if inner == 0:
+                        break
+                    inner -= 1
+                elif inner == 0 and c in ";,":
+                    break
+                j += 1
+            return i, j
+        elif depth == 0 and ch == ";":
+            return None
+    return None
+
+
+def _first_deposit_branches(body: str) -> Iterator[tuple[int, str]]:
+    """Yield (offset, text) for code that only runs while the share supply is 0."""
+    empty, nonempty = _supply_conditions(body)
+
+    for match in re.finditer(r"\bif\s*(?=\()", body):
+        open_paren = body.find("(", match.start())
+        close_paren = _match_delim(body, open_paren, "(", ")")
+        if close_paren is None:
+            continue
+        cond = body[open_paren + 1 : close_paren]
+        then_start = _skip_ws(body, close_paren + 1)
+        then_end = _statement_end(body, then_start)
+        if empty.search(cond):
+            yield then_start, body[then_start:then_end]
+        elif nonempty.search(cond):
+            else_match = re.compile(r"\s*else\b").match(body, then_end)
+            if else_match is None:
+                continue
+            else_start = _skip_ws(body, else_match.end())
+            if re.compile(r"if\b").match(body, else_start):
+                continue
+            yield else_start, body[else_start : _statement_end(body, else_start)]
+
+    for match in re.finditer(r"\?", body):
+        split = _split_ternary(body, match.start())
+        if split is None:
+            continue
+        colon, end = split
+        stmt_start = max(body.rfind(c, 0, match.start()) for c in ";{}") + 1
+        cond = body[stmt_start : match.start()]
+        if empty.search(cond):
+            yield match.end(), body[match.end() : colon]
+        elif nonempty.search(cond):
+            yield colon + 1, body[colon + 1 : end]
+
+
+def _param_names(header: str) -> set[str]:
+    open_paren = header.find("(")
+    if open_paren < 0:
+        return set()
+    close = _match_delim(header, open_paren, "(", ")")
+    if close is None:
+        return set()
+    names: set[str] = set()
+    for part in _split_top_level_args(header[open_paren + 1 : close]):
+        part = part.split("=", 1)[0]
+        tokens = re.findall(r"[A-Za-z_]\w*", part)
+        if len(tokens) >= 2:
+            names.add(tokens[-1])
+    return names
+
+
+def _detect_first_deposit_one_to_one(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A vault that prices the first deposit 1:1 (supply == 0 gives shares ==
+    # assets) lets an attacker donate assets to inflate the share price, so
+    # the next depositor's shares round down, possibly to zero. Virtual
+    # shares / assets or dead shares locked on the first deposit stop it.
+    clean = _code_only_lines(lines)
+    message = (
+        "first deposit mints shares 1:1 when totalSupply() is 0, which opens "
+        "the ERC-4626 inflation attack. Add a virtual shares/assets offset, or "
+        "lock some dead shares on the first deposit."
+    )
+    reported: set[int] = set()
+    for func in _iter_functions(clean):
+        body = "\n".join(clean[func.start_line - 1 : func.end_line])
+        params = _param_names(func.header)
+        if not params or "supply" not in body.lower():
+            continue
+        for offset, branch in _first_deposit_branches(body):
+            if _DEAD_SHARES_RE.search(branch) or _VIRTUAL_OFFSET_RE.search(branch):
+                continue
+            matches = list(_ONE_TO_ONE_RE.finditer(branch))
+            bare = _BARE_NAME_RE.fullmatch(branch)
+            if bare is not None and not matches:
+                matches = [bare]
+            for m in matches:
+                lhs = None if m is bare else m.group("lhs")
+                rhs = m.group("rhs")
+                if rhs not in params:
+                    continue
+                if lhs is None:
+                    hint = branch + " " + func.name + " " + func.header
+                else:
+                    hint = branch + " " + func.name + " " + lhs
+                if not _VAULT_HINT_RE.search(hint):
+                    continue
+                start = offset + m.start("rhs")
+                line_no = func.start_line + body[:start].count("\n")
+                if ignore_next_lines and line_no in ignore_next_lines:
+                    break
+                if line_no not in reported:
+                    reported.add(line_no)
+                    yield Finding(
+                        file_path=file_path,
+                        line_number=line_no,
+                        code="A057",
+                        severity="HIGH",
+                        message=message,
+                        line_text=lines[line_no - 1].rstrip(),
+                    )
+                break
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -5310,6 +5505,7 @@ _DETECTORS = (
     _detect_erc2771_raw_msg_sender,
     _detect_delete_whole_mapping,
     _detect_delete_struct_with_mapping,
+    _detect_first_deposit_one_to_one,
 )
 
 
@@ -5371,6 +5567,7 @@ _DETECTOR_CODE = {
     _detect_erc2771_raw_msg_sender: "A054",
     _detect_delete_whole_mapping: "A055",
     _detect_delete_struct_with_mapping: "A056",
+    _detect_first_deposit_one_to_one: "A057",
 }
 
 
