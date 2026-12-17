@@ -419,6 +419,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Delete each nested mapping key, or move that data out of the struct.",
         (),
     ),
+    (
+        "A057",
+        "Price shares with virtual shares and assets, or lock dead shares on the first deposit.",
+        (),
+    ),
 )
 
 

@@ -643,3 +643,13 @@ def test_delete_mapping_rules_are_documented_and_days_89_90_are_done() -> None:
     assert "- [x] Day 89: Add rule A055" in roadmap
     assert "- [x] Day 90: Add rule A056" in roadmap
     assert "# Phase 14" in roadmap
+
+
+def test_first_deposit_rule_is_documented_and_day_91_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A057 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A057" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 91: Add rule A057" in roadmap
+    assert "- [ ] Day 92: Add `--max-findings N`" in roadmap

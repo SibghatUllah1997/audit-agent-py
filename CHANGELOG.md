@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17
+- Added rule A057 to flag an ERC-4626 style vault that mints the first deposit 1:1 when `totalSupply()` is 0 (`if (totalSupply() == 0) shares = assets`, an early `return assets`, the `else` of a `!= 0` check, or a ternary, including a local copy of `totalSupply()`). An attacker can then donate assets to inflate the share price so the next depositor gets fewer shares, possibly none. The virtual shares/assets formula, a first deposit that locks dead shares (`_mint(address(0), ...)`), a scaled first deposit, comments, strings and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 91 complete on the roadmap.
+
 ## 2026-12-16
 - Added rule A054 to flag `msg.sender` in a contract that inherits `ERC2771Context` (also the upgradeable version, `ERC2771Recipient` and `BaseRelayRecipient`, directly or through a same-file parent). On a relayed call `msg.sender` is the forwarder, not the user who signed, so credits and access checks hit the wrong account. The `_msgSender()` / `_msgData()` overrides, `isTrustedForwarder(msg.sender)` checks, the base contract itself, comments, strings and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Marked day 88 complete on the roadmap, which finishes phase 13.
