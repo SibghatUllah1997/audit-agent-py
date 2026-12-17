@@ -652,4 +652,15 @@ def test_first_deposit_rule_is_documented_and_day_91_is_done() -> None:
     assert "A057" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 91: Add rule A057" in roadmap
-    assert "- [ ] Day 92: Add `--max-findings N`" in roadmap
+
+
+def test_max_findings_flag_is_documented_and_day_92_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "`--max-findings N`" in text
+    assert "SIBAUDIT_MAX_FINDINGS" in text
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 92: Add `--max-findings N`" in roadmap
+    phase14 = roadmap.split("# Phase 14", 1)[1]
+    if "# Phase 15" in phase14:
+        phase14 = phase14.split("# Phase 15", 1)[0]
+    assert "- [ ] Day" not in phase14

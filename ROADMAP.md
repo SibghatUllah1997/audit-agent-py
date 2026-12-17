@@ -156,4 +156,4 @@ Integer truncation, decimals assumptions and meta-tx sender bugs, plus a group-b
 - [x] Day 89: Add rule A055: `delete` of a mapping-typed variable (keys and values stay)
 - [x] Day 90: Add rule A056: `delete` of a struct that contains a mapping (nested mapping is not cleared)
 - [x] Day 91: Add rule A057: ERC-4626 first deposit mints shares 1:1 when `totalSupply()` is 0 (inflation attack)
-- [ ] Day 92: Add `--max-findings N` to cap how many findings are printed (CI logs)
+- [x] Day 92: Add `--max-findings N` to cap how many findings are printed (CI logs)

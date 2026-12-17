@@ -30,6 +30,7 @@ from .filters import (
 from .gitlab import format_gitlab
 from .groupby import GroupByError, format_grouped_text, parse_group_by
 from .junit import format_junit
+from .limits import MaxFindingsError, cap_findings, format_cap_note, parse_max_findings
 from .markdown import format_markdown
 from .ndjson import format_ndjson
 from .report import format_github_annotations, format_html, format_summary
@@ -316,6 +317,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "If omitted, SIBAUDIT_GROUP_BY is read."
         ),
     )
+    parser.add_argument(
+        "--max-findings",
+        metavar="N",
+        default=None,
+        dest="max_findings",
+        help=(
+            "Print at most N findings (CI logs). The exit code, --fail-on, "
+            "--summary counts, --html-report and baseline updates still use every "
+            "finding. If omitted, SIBAUDIT_MAX_FINDINGS is read."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -344,6 +356,15 @@ def main(argv: list[str] | None = None) -> None:
     try:
         jobs = _parse_jobs(ns.jobs if ns.jobs is not None else os.environ.get("SIBAUDIT_JOBS"))
     except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
+    try:
+        max_findings = parse_max_findings(
+            ns.max_findings
+            if ns.max_findings is not None
+            else os.environ.get("SIBAUDIT_MAX_FINDINGS")
+        )
+    except MaxFindingsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
     cache_name = ns.cache or os.environ.get("SIBAUDIT_CACHE")
@@ -467,12 +488,18 @@ def main(argv: list[str] | None = None) -> None:
     output = ns.output or os.environ.get("SIBAUDIT_OUTPUT")
     output_path = Path(output) if output and str(output).strip() else None
     preserve_order = sort_mode is not None
+    listed = findings
+    if ns.format != "summary":
+        listed = cap_findings(findings, max_findings)
+        if max_findings is not None and len(findings) > max_findings:
+            print(format_cap_note(max_findings, len(findings)), file=sys.stderr)
     _print_findings(
-        findings,
+        listed,
         ns.format,
         output_path,
         preserve_order=preserve_order,
         group_by=group_by,
+        summary_findings=findings,
     )
     if _summary_wanted(ns.summary) and not _summary_on_stdout(
         findings, ns.format, output_path
@@ -548,14 +575,27 @@ def _print_findings(
     *,
     preserve_order: bool = False,
     group_by: str | None = None,
+    summary_findings: list[Finding] | None = None,
 ) -> None:
     if output_path is None:
         _write_findings(
-            findings, fmt, sys.stdout, preserve_order=preserve_order, group_by=group_by
+            findings,
+            fmt,
+            sys.stdout,
+            preserve_order=preserve_order,
+            group_by=group_by,
+            summary_findings=summary_findings,
         )
         return
     buf = io.StringIO()
-    _write_findings(findings, fmt, buf, preserve_order=preserve_order, group_by=group_by)
+    _write_findings(
+        findings,
+        fmt,
+        buf,
+        preserve_order=preserve_order,
+        group_by=group_by,
+        summary_findings=summary_findings,
+    )
     try:
         output_path.write_text(buf.getvalue(), encoding="utf-8")
     except OSError as exc:
@@ -570,6 +610,7 @@ def _write_findings(
     *,
     preserve_order: bool = False,
     group_by: str | None = None,
+    summary_findings: list[Finding] | None = None,
 ) -> None:
     if fmt == "json":
         import json
@@ -617,8 +658,9 @@ def _write_findings(
     if fmt == "checkstyle":
         out.write(format_checkstyle(findings, preserve_order=preserve_order))
         return
+    counted = summary_findings if summary_findings is not None else findings
     if fmt == "summary":
-        print(format_summary(findings), file=out)
+        print(format_summary(counted), file=out)
         return
     if group_by and findings:
         print(format_grouped_text(findings, group_by), file=out)
@@ -630,5 +672,5 @@ def _write_findings(
                 print(f"    hint: {f.suggestion}", file=out)
     if findings:
         print(file=out)
-        print(format_summary(findings), file=out)
+        print(format_summary(counted), file=out)
 

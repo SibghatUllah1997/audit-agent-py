@@ -163,6 +163,7 @@ Notes
 - `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
 - `--sort severity|path|rule` (and `SIBAUDIT_SORT`) chooses the order findings are printed.
 - `--group-by rule|file` (and `SIBAUDIT_GROUP_BY`) prints a heading per rule or file in the text report.
+- `--max-findings N` (and `SIBAUDIT_MAX_FINDINGS`) prints at most N findings. The exit code still uses every finding.
 - Exit code is 1 when findings exist, else 0.
 
 Rule explanations
@@ -429,6 +430,9 @@ JUnit for CI test reports
 python3 -m sibaudit --format junit --output sibaudit-junit.xml .
 ```
 
+- Paths are relative to the current directory. Source text is XML-escaped, so a `<` in code cannot break the report.
+- `examples/github/junit-report.yml` writes the file with `--output` and uploads it as an artifact even when the scan fails.
+
 GitLab Code Quality
 
 `--format gitlab` prints a GitLab Code Quality report (an array of issues) so findings show up in merge request widgets. CRITICAL and HIGH map to `critical` and `major`, MEDIUM also to `major`, and LOW to `minor`. Each issue has a stable `fingerprint` from the path, rule, and source line.
@@ -530,8 +534,15 @@ Grouped text report
 python3 -m sibaudit --group-by rule path/to/contracts
 ```
 
-- Paths are relative to the current directory. Source text is XML-escaped, so a `<` in code cannot break the report.
-- `examples/github/junit-report.yml` writes the file with `--output` and uploads it as an artifact even when the scan fails.
+Capping the report
+
+`--max-findings N` prints at most N findings, so a huge repo cannot flood CI logs. The exit code, `--fail-on`, the counts table, `--html-report` and baseline updates still use every finding, so a truncated log cannot hide a failure. Pair it with `--sort severity` to keep the worst issues. `--format summary` is not capped, because it is already a count table. If the flag is omitted, `SIBAUDIT_MAX_FINDINGS` is read.
+
+When the cap hides findings, stderr gets a one-line note: `note: showing 20 of 87 findings (--max-findings 20)`.
+
+```bash
+python3 -m sibaudit --sort severity --max-findings 20 path/to/contracts
+```
 
 Use it as a GitHub Action
 
@@ -543,6 +554,7 @@ Use it as a GitHub Action
 - Set repository variables `SIBAUDIT_MIN_SEVERITY`, `SIBAUDIT_ONLY`, and `SIBAUDIT_EXCEPT` to apply the same filters as the CLI flags. Leave them unset for a full scan.
 - Set `SIBAUDIT_FAIL_ON` (for example `HIGH`) to keep annotations for every finding but fail the job only at that severity.
 - Set `SIBAUDIT_SORT` to `severity`, `path`, or `rule` to choose the order of the annotations.
+- Set `SIBAUDIT_MAX_FINDINGS` to a positive integer to print at most that many annotations. The job still fails on every finding.
 
 Ignoring one line
 

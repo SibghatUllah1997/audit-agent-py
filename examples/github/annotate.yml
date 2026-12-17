@@ -35,9 +35,11 @@ jobs:
           # SIBAUDIT_EXCEPT: A017
           # SIBAUDIT_FAIL_ON: HIGH | MEDIUM | LOW | never
           # SIBAUDIT_SORT: severity | path | rule
+          # SIBAUDIT_MAX_FINDINGS: 50
           SIBAUDIT_MIN_SEVERITY: ${{ vars.SIBAUDIT_MIN_SEVERITY }}
           SIBAUDIT_ONLY: ${{ vars.SIBAUDIT_ONLY }}
           SIBAUDIT_EXCEPT: ${{ vars.SIBAUDIT_EXCEPT }}
           SIBAUDIT_FAIL_ON: ${{ vars.SIBAUDIT_FAIL_ON }}
           SIBAUDIT_SORT: ${{ vars.SIBAUDIT_SORT }}
+          SIBAUDIT_MAX_FINDINGS: ${{ vars.SIBAUDIT_MAX_FINDINGS }}
         run: python3 -m sibaudit --format github .
