@@ -2497,6 +2497,53 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A058",
+        severity="HIGH",
+        title="UUPS `_authorizeUpgrade` with no caller check",
+        rationale=(
+            "OpenZeppelin UUPS proxies call `_authorizeUpgrade` from a public "
+            "`upgradeTo` / `upgradeToAndCall`. If that hook is empty, or only checks "
+            "the new implementation address, anyone can point the proxy at hostile "
+            "code and take the contract's storage. Gate it with `onlyOwner`, "
+            "`onlyRole`, or a `msg.sender` check."
+        ),
+        flagged=_sol(
+            """
+            contract Vault {
+                function _authorizeUpgrade(address) internal {}
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            abstract contract Initializable {
+                uint64 private _initialized;
+
+                function _disableInitializers() internal {
+                    _initialized = type(uint64).max;
+                }
+            }
+
+            contract Vault is Initializable {
+                address public owner;
+
+                constructor(address owner_) {
+                    require(owner_ != address(0), "zero");
+                    owner = owner_;
+                    _disableInitializers();
+                }
+
+                modifier onlyOwner() {
+                    require(msg.sender == owner, "not owner");
+                    _;
+                }
+
+                function _authorizeUpgrade(address) internal onlyOwner {}
+            }
+            """
+        ),
+    ),
 )
 
 

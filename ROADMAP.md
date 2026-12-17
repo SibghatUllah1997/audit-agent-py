@@ -157,3 +157,12 @@ Integer truncation, decimals assumptions and meta-tx sender bugs, plus a group-b
 - [x] Day 90: Add rule A056: `delete` of a struct that contains a mapping (nested mapping is not cleared)
 - [x] Day 91: Add rule A057: ERC-4626 first deposit mints shares 1:1 when `totalSupply()` is 0 (inflation attack)
 - [x] Day 92: Add `--max-findings N` to cap how many findings are printed (CI logs)
+
+# Phase 15
+
+Upgradeable-proxy caller checks. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 93: Add rule A058: UUPS `_authorizeUpgrade` with no caller check (anyone can replace the implementation)
+- [ ] Day 94: Add rule A059: empty `catch` that swallows a revert on an external call
+- [ ] Day 95: Add `--quiet` to suppress the text summary footer (machine formats stay as they are)
+- [ ] Day 96: Add rule A060: `create2` salt derived only from `msg.sender` / `block.timestamp` (front-runnable)

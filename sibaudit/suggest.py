@@ -424,6 +424,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Price shares with virtual shares and assets, or lock dead shares on the first deposit.",
         (),
     ),
+    (
+        "A058",
+        "Gate _authorizeUpgrade with onlyOwner, onlyRole, or a msg.sender check.",
+        (),
+    ),
 )
 
 

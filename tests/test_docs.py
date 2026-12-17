@@ -658,9 +658,21 @@ def test_max_findings_flag_is_documented_and_day_92_is_done() -> None:
     text = README.read_text(encoding="utf-8")
     assert "`--max-findings N`" in text
     assert "SIBAUDIT_MAX_FINDINGS" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "`--max-findings N`" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 92: Add `--max-findings N`" in roadmap
     phase14 = roadmap.split("# Phase 14", 1)[1]
     if "# Phase 15" in phase14:
         phase14 = phase14.split("# Phase 15", 1)[0]
     assert "- [ ] Day" not in phase14
+
+
+def test_authorize_upgrade_rule_is_documented_and_day_93_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A058 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A058" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 93: Add rule A058" in roadmap
+    assert "# Phase 15" in roadmap

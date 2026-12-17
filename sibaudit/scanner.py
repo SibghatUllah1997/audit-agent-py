@@ -5448,6 +5448,42 @@ def _detect_first_deposit_one_to_one(
                 break
 
 
+AUTHORIZE_UPGRADE_NAMES = frozenset({"_authorizeupgrade", "authorizeupgrade"})
+AUTHORIZE_UPGRADE_MESSAGE = (
+    "_authorizeUpgrade() has no caller check, so anyone can replace the "
+    "implementation behind a UUPS proxy. Gate it with onlyOwner, onlyRole, "
+    "or a msg.sender check."
+)
+
+
+def _detect_unguarded_authorize_upgrade(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # OpenZeppelin UUPS calls _authorizeUpgrade from a public upgradeTo.
+    # An empty override, or one with no onlyOwner / onlyRole / msg.sender
+    # check, lets anyone point the proxy at hostile code.
+    clean = _code_only_lines(lines)
+    for func in _iter_functions(lines):
+        if func.name.lower() not in AUTHORIZE_UPGRADE_NAMES:
+            continue
+        if ignore_next_lines and func.start_line in ignore_next_lines:
+            continue
+        source = "\n".join(clean[func.start_line - 1 : func.end_line])
+        header, _, body = source.partition("{")
+        if ACCESS_MODIFIER_PATTERN.search(header):
+            continue
+        if _has_auth_check(body) or SENDER_GUARD_PATTERN.search(body):
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=func.start_line,
+            code="A058",
+            severity="HIGH",
+            message=AUTHORIZE_UPGRADE_MESSAGE,
+            line_text=lines[func.start_line - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -5506,6 +5542,7 @@ _DETECTORS = (
     _detect_delete_whole_mapping,
     _detect_delete_struct_with_mapping,
     _detect_first_deposit_one_to_one,
+    _detect_unguarded_authorize_upgrade,
 )
 
 
@@ -5568,6 +5605,7 @@ _DETECTOR_CODE = {
     _detect_delete_whole_mapping: "A055",
     _detect_delete_struct_with_mapping: "A056",
     _detect_first_deposit_one_to_one: "A057",
+    _detect_unguarded_authorize_upgrade: "A058",
 }
 
 

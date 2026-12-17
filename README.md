@@ -70,6 +70,7 @@ Rules
 | A055 | MEDIUM   | `delete` of a mapping-typed variable (keys and values stay) |
 | A056 | MEDIUM   | `delete` of a struct that contains a mapping (nested keys stay) |
 | A057 | HIGH     | ERC-4626 first deposit mints shares 1:1 when `totalSupply()` is 0 |
+| A058 | HIGH     | UUPS `_authorizeUpgrade` with no caller check |
 
 Install
 - Python 3.11+

@@ -365,3 +365,11 @@ def test_sample_contract_flags_first_deposit_one_to_one() -> None:
     assert len(hits) == 1
     assert "return assets" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_unguarded_authorize_upgrade() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A058"]
+    assert len(hits) == 1
+    assert "function _authorizeUpgrade(address) internal" in hits[0].line_text
+    assert hits[0].severity == "HIGH"

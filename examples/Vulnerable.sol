@@ -588,3 +588,14 @@ contract FirstDepositVault {
         return (assets * totalSupply()) / totalAssets();
     }
 }
+
+// UUPS hook with no caller check, so anyone can replace the implementation.
+contract OpenUpgrade is Initializable {
+    constructor() {
+        _disableInitializers();
+    }
+
+    function _authorizeUpgrade(address) internal {
+        // A058
+    }
+}
