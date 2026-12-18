@@ -1477,7 +1477,9 @@ contract Depositor {
         bytes32 s
     ) external {
         try token.permit(msg.sender, address(this), amount, deadline, v, r, s) {
-        } catch {}
+        } catch {
+            revert("permit failed");
+        }
     }
 }
 ```
@@ -2655,5 +2657,47 @@ contract Vault is Initializable {
     }
 
     function _authorizeUpgrade(address) internal onlyOwner {}
+}
+```
+
+## A059: Empty `catch` swallows a revert from an external call
+
+Severity: **MEDIUM**
+
+Solidity `try` / `catch` is the only way to recover from a failed external call or `new`. An empty `catch` (including one that holds only comments) hides the revert, so the rest of the function runs as if the call worked. Handle the failure, emit it, or let it bubble.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface ITarget {
+    function pong() external;
+}
+
+contract Pinger {
+    function ping(ITarget target) external {
+        try target.pong() {} catch {}
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+interface ITarget {
+    function pong() external;
+}
+
+contract Pinger {
+    function ping(ITarget target) external {
+        try target.pong() {} catch {
+            revert("pong failed");
+        }
+    }
 }
 ```

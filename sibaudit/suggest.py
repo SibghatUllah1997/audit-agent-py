@@ -429,6 +429,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Gate _authorizeUpgrade with onlyOwner, onlyRole, or a msg.sender check.",
         (),
     ),
+    (
+        "A059",
+        "Handle the failure in the catch, emit it, or let the revert bubble.",
+        (),
+    ),
 )
 
 

@@ -1387,7 +1387,9 @@ RULES: tuple[Rule, ...] = (
                     bytes32 s
                 ) external {
                     try token.permit(msg.sender, address(this), amount, deadline, v, r, s) {
-                    } catch {}
+                    } catch {
+                        revert("permit failed");
+                    }
                 }
             }
             """
@@ -2540,6 +2542,45 @@ RULES: tuple[Rule, ...] = (
                 }
 
                 function _authorizeUpgrade(address) internal onlyOwner {}
+            }
+            """
+        ),
+    ),
+    Rule(
+        code="A059",
+        severity="MEDIUM",
+        title="Empty `catch` swallows a revert from an external call",
+        rationale=(
+            "Solidity `try` / `catch` is the only way to recover from a failed external "
+            "call or `new`. An empty `catch` (including one that holds only comments) "
+            "hides the revert, so the rest of the function runs as if the call worked. "
+            "Handle the failure, emit it, or let it bubble."
+        ),
+        flagged=_sol(
+            """
+            interface ITarget {
+                function pong() external;
+            }
+
+            contract Pinger {
+                function ping(ITarget target) external {
+                    try target.pong() {} catch {}
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            interface ITarget {
+                function pong() external;
+            }
+
+            contract Pinger {
+                function ping(ITarget target) external {
+                    try target.pong() {} catch {
+                        revert("pong failed");
+                    }
+                }
             }
             """
         ),

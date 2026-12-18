@@ -5484,6 +5484,132 @@ def _detect_unguarded_authorize_upgrade(
         )
 
 
+TRY_KEYWORD = re.compile(r"\btry\b")
+CATCH_KEYWORD = re.compile(r"\bcatch\b")
+CATCH_IDENT = re.compile(r"[A-Za-z_]\w*")
+# `{value: ...}` / `{gas: ...}` / `{salt: ...}` sit on the call, not the try body.
+CALL_OPTIONS_HEAD = re.compile(r"\{\s*[A-Za-z_]\w*\s*:")
+# Solidity try/catch only wraps an external call or a `new` creation.
+TRY_EXTERNAL = re.compile(r"\bnew\b|\.\s*[A-Za-z_]\w*\s*(?:\{|\()")
+EMPTY_CATCH_MESSAGE = (
+    "empty catch swallows a revert from an external call, so the caller never "
+    "learns it failed. Handle the error or let it bubble."
+)
+
+
+def _skip_ws(text: str, index: int) -> int:
+    n = len(text)
+    while index < n and text[index] in " \t\r\n":
+        index += 1
+    return index
+
+
+def _block_end(text: str, open_index: int) -> int | None:
+    """Index just after the matching ``}`` for the ``{`` at ``open_index``."""
+    body = _extract_brace_body(text, open_index)
+    if body is None:
+        return None
+    return open_index + 1 + len(body) + 1
+
+
+def _success_body_open(text: str, try_end: int) -> int | None:
+    """Index of the ``{`` that opens the try success body."""
+    index = try_end
+    n = len(text)
+    paren = 0
+    while index < n:
+        char = text[index]
+        if char == "(":
+            paren += 1
+            index += 1
+            continue
+        if char == ")":
+            paren = max(paren - 1, 0)
+            index += 1
+            continue
+        if char == "{" and paren == 0:
+            if CALL_OPTIONS_HEAD.match(text, index):
+                end = _block_end(text, index)
+                if end is None:
+                    return None
+                index = end
+                continue
+            return index
+        index += 1
+    return None
+
+
+def _parse_catch_clauses(text: str, after_success: int) -> list[tuple[int, str]]:
+    """``(offset of catch, body text)`` for each clause after a try body."""
+    clauses: list[tuple[int, str]] = []
+    index = _skip_ws(text, after_success)
+    n = len(text)
+    while True:
+        match = CATCH_KEYWORD.match(text, index)
+        if match is None:
+            break
+        catch_at = match.start()
+        index = _skip_ws(text, match.end())
+        if index < n and text[index] == "(":
+            close = _close_paren_end(text, index)
+            if close is None:
+                break
+            index = _skip_ws(text, close)
+        else:
+            ident = CATCH_IDENT.match(text, index)
+            if ident is not None:
+                after_ident = _skip_ws(text, ident.end())
+                if after_ident < n and text[after_ident] == "(":
+                    close = _close_paren_end(text, after_ident)
+                    if close is None:
+                        break
+                    index = _skip_ws(text, close)
+        if index >= n or text[index] != "{":
+            break
+        body = _extract_brace_body(text, index)
+        if body is None:
+            break
+        clauses.append((catch_at, body))
+        index = _skip_ws(text, index + 1 + len(body) + 1)
+    return clauses
+
+
+def _detect_empty_catch(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # Solidity try/catch only wraps an external call or contract creation.
+    # An empty catch (including comment-only) hides the revert, so the rest of
+    # the function runs as if the call succeeded.
+    code_lines = _code_only_lines(lines)
+    source = "\n".join(code_lines)
+    assembly = _assembly_lines(code_lines)
+    for match in TRY_KEYWORD.finditer(source):
+        open_index = _success_body_open(source, match.end())
+        if open_index is None:
+            continue
+        if not TRY_EXTERNAL.search(source[match.end() : open_index]):
+            continue
+        success_end = _block_end(source, open_index)
+        if success_end is None:
+            continue
+        for catch_at, body in _parse_catch_clauses(source, success_end):
+            if body.strip():
+                continue
+            line_no = source[:catch_at].count("\n") + 1
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            if line_no in assembly:
+                continue
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A059",
+                severity="MEDIUM",
+                message=EMPTY_CATCH_MESSAGE,
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -5543,6 +5669,7 @@ _DETECTORS = (
     _detect_delete_struct_with_mapping,
     _detect_first_deposit_one_to_one,
     _detect_unguarded_authorize_upgrade,
+    _detect_empty_catch,
 )
 
 
@@ -5606,6 +5733,7 @@ _DETECTOR_CODE = {
     _detect_delete_struct_with_mapping: "A056",
     _detect_first_deposit_one_to_one: "A057",
     _detect_unguarded_authorize_upgrade: "A058",
+    _detect_empty_catch: "A059",
 }
 
 

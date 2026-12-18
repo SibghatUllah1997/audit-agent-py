@@ -599,3 +599,17 @@ contract OpenUpgrade is Initializable {
         // A058
     }
 }
+
+// empty catch hides a failed external call.
+interface IPong {
+    function pong() external;
+}
+
+contract SilentPing {
+    function ping(IPong target) external {
+        try target.pong() {
+        } catch {
+            // A059
+        }
+    }
+}
