@@ -166,6 +166,7 @@ Notes
 - `--sort severity|path|rule` (and `SIBAUDIT_SORT`) chooses the order findings are printed.
 - `--group-by rule|file` (and `SIBAUDIT_GROUP_BY`) prints a heading per rule or file in the text report.
 - `--max-findings N` (and `SIBAUDIT_MAX_FINDINGS`) prints at most N findings. The exit code still uses every finding.
+- `--quiet` (and `SIBAUDIT_QUIET=1`) skips the counts table at the end of the text report. Machine formats are unchanged.
 - Exit code is 1 when findings exist, else 0.
 
 Rule explanations
@@ -544,6 +545,14 @@ When the cap hides findings, stderr gets a one-line note: `note: showing 20 of 8
 
 ```bash
 python3 -m sibaudit --sort severity --max-findings 20 path/to/contracts
+```
+
+Quiet text output
+
+`--quiet` drops the per-rule / per-severity table that normally ends the default text report, so the output is only `path:line: CODE message` lines (easy to grep or pipe). JSON, SARIF, CSV and the other machine formats already omit that footer and stay the same. `--format summary` still prints the table, because that is the whole report. Pair with `--summary` if you still want the counts on stderr. If the flag is omitted, `SIBAUDIT_QUIET=1` turns it on.
+
+```bash
+python3 -m sibaudit --quiet path/to/contracts
 ```
 
 Use it as a GitHub Action

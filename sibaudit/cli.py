@@ -328,6 +328,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "finding. If omitted, SIBAUDIT_MAX_FINDINGS is read."
         ),
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        default=None,
+        help=(
+            "Skip the counts table that ends the default text report. JSON, SARIF "
+            "and the other machine formats are unchanged. If omitted, "
+            "SIBAUDIT_QUIET=1 turns it on."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -493,6 +503,7 @@ def main(argv: list[str] | None = None) -> None:
         listed = cap_findings(findings, max_findings)
         if max_findings is not None and len(findings) > max_findings:
             print(format_cap_note(max_findings, len(findings)), file=sys.stderr)
+    quiet = _quiet_wanted(ns.quiet)
     _print_findings(
         listed,
         ns.format,
@@ -500,9 +511,10 @@ def main(argv: list[str] | None = None) -> None:
         preserve_order=preserve_order,
         group_by=group_by,
         summary_findings=findings,
+        quiet=quiet,
     )
     if _summary_wanted(ns.summary) and not _summary_on_stdout(
-        findings, ns.format, output_path
+        findings, ns.format, output_path, quiet=quiet
     ):
         print(format_summary(findings), file=sys.stderr)
     if ns.html_report:
@@ -539,14 +551,27 @@ def _summary_wanted(flag: bool | None) -> bool:
     return os.environ.get("SIBAUDIT_SUMMARY", "").strip().lower() in {"1", "true", "yes"}
 
 
+def _quiet_wanted(flag: bool | None) -> bool:
+    """--quiet wins; otherwise SIBAUDIT_QUIET set to 1/true/yes turns it on."""
+    if flag:
+        return True
+    return os.environ.get("SIBAUDIT_QUIET", "").strip().lower() in {"1", "true", "yes"}
+
+
 def _summary_on_stdout(
-    findings: list[Finding], fmt: str, output_path: Path | None
+    findings: list[Finding],
+    fmt: str,
+    output_path: Path | None,
+    *,
+    quiet: bool = False,
 ) -> bool:
     """True when the report already printed the count table to the terminal."""
     if output_path is not None:
         return False
     if fmt == "summary":
         return True
+    if quiet:
+        return False
     return fmt == "text" and bool(findings)
 
 
@@ -576,6 +601,7 @@ def _print_findings(
     preserve_order: bool = False,
     group_by: str | None = None,
     summary_findings: list[Finding] | None = None,
+    quiet: bool = False,
 ) -> None:
     if output_path is None:
         _write_findings(
@@ -585,6 +611,7 @@ def _print_findings(
             preserve_order=preserve_order,
             group_by=group_by,
             summary_findings=summary_findings,
+            quiet=quiet,
         )
         return
     buf = io.StringIO()
@@ -595,6 +622,7 @@ def _print_findings(
         preserve_order=preserve_order,
         group_by=group_by,
         summary_findings=summary_findings,
+        quiet=quiet,
     )
     try:
         output_path.write_text(buf.getvalue(), encoding="utf-8")
@@ -611,6 +639,7 @@ def _write_findings(
     preserve_order: bool = False,
     group_by: str | None = None,
     summary_findings: list[Finding] | None = None,
+    quiet: bool = False,
 ) -> None:
     if fmt == "json":
         import json
@@ -670,7 +699,7 @@ def _write_findings(
             print(f"{rel}:{f.line_number}: {f.code} {f.message}", file=out)
             if f.suggestion:
                 print(f"    hint: {f.suggestion}", file=out)
-    if findings:
+    if findings and not quiet:
         print(file=out)
         print(format_summary(counted), file=out)
 
