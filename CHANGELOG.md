@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-18
+- Added rule A059 to flag an empty `catch` that swallows a revert from an external call or `new`. Comment-only catches count too; a catch that reverts, logs, or returns stays quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Added `--quiet` (and `SIBAUDIT_QUIET=1`) to skip the counts table at the end of the text report. JSON, SARIF and the other machine formats are unchanged; `--format summary` still prints the table.
+- Marked days 94 and 95 complete on the roadmap.
+
 ## 2026-12-17
 - Added rule A057 to flag an ERC-4626 style vault that mints the first deposit 1:1 when `totalSupply()` is 0 (`if (totalSupply() == 0) shares = assets`, an early `return assets`, the `else` of a `!= 0` check, or a ternary, including a local copy of `totalSupply()`). An attacker can then donate assets to inflate the share price so the next depositor gets fewer shares, possibly none. The virtual shares/assets formula, a first deposit that locks dead shares (`_mint(address(0), ...)`), a scaled first deposit, comments, strings and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Marked day 91 complete on the roadmap.

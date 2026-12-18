@@ -676,3 +676,22 @@ def test_authorize_upgrade_rule_is_documented_and_day_93_is_done() -> None:
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 93: Add rule A058" in roadmap
     assert "# Phase 15" in roadmap
+
+
+def test_empty_catch_rule_is_documented_and_day_94_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A059 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A059" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 94: Add rule A059" in roadmap
+
+
+def test_quiet_flag_is_documented_and_day_95_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "`--quiet`" in text
+    assert "SIBAUDIT_QUIET" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "`--quiet`" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 95: Add `--quiet`" in roadmap
