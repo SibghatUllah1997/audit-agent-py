@@ -5622,7 +5622,7 @@ CREATE2_LIB_DEPLOY = re.compile(r"\bCreate2\s*\.\s*deploy\s*\(")
 SALT_TOKEN = re.compile(
     r"address\s*\(\s*this\s*\)"
     r"|(?:msg|tx|block)\s*\.\s*[A-Za-z_]\w*"
-    r"|[A-Za-z_]\w*"
+    r"|(?<![A-Za-z0-9_])[A-Za-z_]\w*"
 )
 SALT_ASSIGN = re.compile(
     r"(?:(?:bytes32|bytes(?:\s+(?:memory|calldata|storage))?|u?int(?:\d+)?)\s+)?"
@@ -5710,6 +5710,12 @@ PREDICTABLE_CREATE2_SALT_MESSAGE = (
     "block.number, so a frontrunner can deploy to the same address. Mix in a "
     "caller-chosen nonce or a stored counter."
 )
+CONSTANT_CREATE2_SALT_MESSAGE = (
+    "create2 salt is a constant, so the address is known before the "
+    "transaction lands and a frontrunner can take it. Use a caller-chosen "
+    "nonce or a stored counter."
+)
+SALT_NUMBER = re.compile(r"\b0x[0-9a-fA-F_]+\b|\b\d[\d_]*\b")
 
 
 def _option_value(options: str, key: str) -> str | None:
@@ -5813,6 +5819,20 @@ def _is_weak_create2_salt(expr: str) -> bool:
     return saw_weak
 
 
+def _is_constant_create2_salt(expr: str) -> bool:
+    """True when the salt is a numeric / hex literal (optionally wrapped in casts)."""
+    if _is_weak_create2_salt(expr):
+        return False
+    for token in _salt_tokens(expr):
+        folded = token.lower()
+        if token in WEAK_SALT_TOKENS or folded in WEAK_SALT_TOKENS:
+            return False
+        if folded in SALT_WRAPPER_TOKENS:
+            continue
+        return False
+    return SALT_NUMBER.search(expr) is not None
+
+
 def _detect_predictable_create2_salt(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
@@ -5824,7 +5844,6 @@ def _detect_predictable_create2_salt(
     code_lines = _code_only_lines(lines)
     source = "\n".join(code_lines)
     assembly = _assembly_lines(code_lines)
-    constants = _file_salt_constants(source)
     funcs = list(_iter_functions(lines, include_constructors=True))
     reported: set[int] = set()
     for offset, salt in _iter_create2_salts(source):
@@ -5835,14 +5854,7 @@ def _detect_predictable_create2_salt(
             continue
         if CREATE2_CALL.match(source, offset) is not None and line_no not in assembly:
             continue
-        env = dict(constants)
-        skip: set[str] = set()
-        for func in funcs:
-            if func.start_line <= line_no <= func.end_line:
-                body = "\n".join(code_lines[func.start_line - 1 : func.end_line])
-                skip = _param_names(func.header)
-                env.update(_local_salt_assigns(body))
-                break
+        env, skip = _create2_salt_env(source, code_lines, funcs, line_no)
         resolved = _resolve_salt_expr(salt, env, skip)
         if not _is_weak_create2_salt(resolved):
             continue
@@ -5853,6 +5865,58 @@ def _detect_predictable_create2_salt(
             code="A060",
             severity="HIGH",
             message=PREDICTABLE_CREATE2_SALT_MESSAGE,
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+
+def _create2_salt_env(
+    source: str,
+    code_lines: list[str],
+    funcs: list[_FunctionInfo],
+    line_no: int,
+) -> tuple[dict[str, str], set[str]]:
+    """Local assignments plus file-level constants, and names not to rewrite."""
+    env = _file_salt_constants(source)
+    skip: set[str] = set()
+    for func in funcs:
+        if func.start_line <= line_no <= func.end_line:
+            body = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+            skip = _param_names(func.header)
+            env.update(_local_salt_assigns(body))
+            break
+    return env, skip
+
+
+def _detect_constant_create2_salt(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A salt of 0, bytes32(0), a hex literal, or a named constant is known
+    # at compile time. Anyone can compute the CREATE2 address and deploy
+    # there first. A caller-chosen nonce or a stored counter stays quiet.
+    code_lines = _code_only_lines(lines)
+    source = "\n".join(code_lines)
+    assembly = _assembly_lines(code_lines)
+    funcs = list(_iter_functions(lines, include_constructors=True))
+    reported: set[int] = set()
+    for offset, salt in _iter_create2_salts(source):
+        line_no = source[:offset].count("\n") + 1
+        if ignore_next_lines and line_no in ignore_next_lines:
+            continue
+        if line_no in reported:
+            continue
+        if CREATE2_CALL.match(source, offset) is not None and line_no not in assembly:
+            continue
+        env, skip = _create2_salt_env(source, code_lines, funcs, line_no)
+        resolved = _resolve_salt_expr(salt, env, skip)
+        if not _is_constant_create2_salt(resolved):
+            continue
+        reported.add(line_no)
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A061",
+            severity="HIGH",
+            message=CONSTANT_CREATE2_SALT_MESSAGE,
             line_text=lines[line_no - 1].rstrip(),
         )
 
@@ -5918,6 +5982,7 @@ _DETECTORS = (
     _detect_unguarded_authorize_upgrade,
     _detect_empty_catch,
     _detect_predictable_create2_salt,
+    _detect_constant_create2_salt,
 )
 
 
@@ -5983,6 +6048,7 @@ _DETECTOR_CODE = {
     _detect_unguarded_authorize_upgrade: "A058",
     _detect_empty_catch: "A059",
     _detect_predictable_create2_salt: "A060",
+    _detect_constant_create2_salt: "A061",
 }
 
 

@@ -625,3 +625,15 @@ contract PredictableFactory {
         );
     }
 }
+
+// CREATE2 salt is a constant, so the address is known before the tx lands.
+contract ConstantClone {}
+
+contract ConstantFactory {
+    function deploy() external returns (address) {
+        return address(
+            // A061
+            new ConstantClone{salt: bytes32(0)}()
+        );
+    }
+}

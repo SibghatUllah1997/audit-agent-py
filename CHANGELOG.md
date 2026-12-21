@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21
+- Added rule A060 to flag a CREATE2 salt derived only from `msg.sender`, `tx.origin`, `block.timestamp`, or `block.number`. Hashing those fields together still counts; a caller-supplied nonce or a stored counter stays quiet. High-level `new Foo{salt: ...}`, assembly `create2`, and `Create2.deploy` are all checked. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Added rule A061 to flag a CREATE2 salt that is a constant (`0`, `bytes32(0)`, a hex literal, or a named `constant` / `immutable`). The address is known at compile time, so a frontrunner can claim it. Added a sample and a fix hint.
+- Marked days 96 and 97 complete on the roadmap.
+
 ## 2026-12-18
 - Added rule A059 to flag an empty `catch` that swallows a revert from an external call or `new`. Comment-only catches count too; a catch that reverts, logs, or returns stays quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Added `--quiet` (and `SIBAUDIT_QUIET=1`) to skip the counts table at the end of the text report. JSON, SARIF and the other machine formats are unchanged; `--format summary` still prints the table.

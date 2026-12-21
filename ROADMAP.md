@@ -165,4 +165,5 @@ Upgradeable-proxy caller checks. Same pace: one shippable step per day, heuristi
 - [x] Day 93: Add rule A058: UUPS `_authorizeUpgrade` with no caller check (anyone can replace the implementation)
 - [x] Day 94: Add rule A059: empty `catch` that swallows a revert on an external call
 - [x] Day 95: Add `--quiet` to suppress the text summary footer (machine formats stay as they are)
-- [ ] Day 96: Add rule A060: `create2` salt derived only from `msg.sender` / `block.timestamp` (front-runnable)
+- [x] Day 96: Add rule A060: `create2` salt derived only from `msg.sender` / `block.timestamp` (front-runnable)
+- [x] Day 97: Add rule A061: `create2` salt is a constant / `bytes32(0)` (address is known before the tx)

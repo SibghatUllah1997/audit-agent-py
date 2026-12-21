@@ -695,3 +695,21 @@ def test_quiet_flag_is_documented_and_day_95_is_done() -> None:
     assert "`--quiet`" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 95: Add `--quiet`" in roadmap
+
+
+def test_predictable_create2_rule_is_documented_and_day_96_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A060 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A060" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 96: Add rule A060" in roadmap
+
+
+def test_constant_create2_rule_is_documented_and_day_97_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A061 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A061" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 97: Add rule A061" in roadmap

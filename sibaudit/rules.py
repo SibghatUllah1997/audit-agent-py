@@ -2625,6 +2625,43 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A061",
+        severity="HIGH",
+        title="CREATE2 salt is a constant / `bytes32(0)`",
+        rationale=(
+            "A CREATE2 salt of `0`, `bytes32(0)`, a hex literal, or a named "
+            "`constant` / `immutable` is known at compile time. Anyone can compute "
+            "the address and deploy there first. Mix in a caller-chosen nonce or a "
+            "stored counter."
+        ),
+        flagged=_sol(
+            """
+            contract Widget {}
+
+            contract Factory {
+                function deploy() external returns (address) {
+                    return address(new Widget{salt: bytes32(0)}());
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Widget {}
+
+            contract Factory {
+                function deploy(bytes32 nonce) external returns (address) {
+                    return address(
+                        new Widget{
+                            salt: keccak256(abi.encodePacked(msg.sender, nonce))
+                        }()
+                    );
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

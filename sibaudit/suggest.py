@@ -440,6 +440,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "not just msg.sender or the block time.",
         (),
     ),
+    (
+        "A061",
+        "Do not use a fixed CREATE2 salt; hash in a caller-chosen nonce or a stored counter.",
+        (),
+    ),
 )
 
 
