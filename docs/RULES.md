@@ -2701,3 +2701,45 @@ contract Pinger {
     }
 }
 ```
+
+## A060: CREATE2 salt derived only from `msg.sender` / `block.timestamp`
+
+Severity: **HIGH**
+
+CREATE2 addresses are `keccak256(0xff ++ deployer ++ salt ++ initcode)`. A salt built only from `msg.sender`, `tx.origin`, `block.timestamp`, or `block.number` is public in the mempool, so a frontrunner can deploy to the same address first. Hashing those fields together does not help. Mix in a caller-chosen nonce or a stored counter.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Widget {}
+
+contract Factory {
+    function deploy() external returns (address) {
+        return address(
+            new Widget{salt: keccak256(abi.encodePacked(msg.sender))}()
+        );
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Widget {}
+
+contract Factory {
+    function deploy(bytes32 nonce) external returns (address) {
+        return address(
+            new Widget{
+                salt: keccak256(abi.encodePacked(msg.sender, nonce))
+            }()
+        );
+    }
+}
+```

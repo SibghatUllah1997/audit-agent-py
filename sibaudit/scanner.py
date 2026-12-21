@@ -5610,6 +5610,253 @@ def _detect_empty_catch(
             )
 
 
+# High-level CREATE2: new Foo{salt: EXPR} or new Foo{value: v, salt: EXPR}.
+NEW_WITH_OPTIONS = re.compile(
+    r"\bnew\b\s+(?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*\s*\{"
+)
+# Yul / inline assembly CREATE2: create2(value, offset, size, salt).
+CREATE2_CALL = re.compile(r"(?<![\w.])create2\s*\(")
+# OpenZeppelin Create2.deploy(amount, salt, bytecode[, deployer]).
+CREATE2_LIB_DEPLOY = re.compile(r"\bCreate2\s*\.\s*deploy\s*\(")
+# address(this), msg.sender, block.timestamp, or a bare identifier.
+SALT_TOKEN = re.compile(
+    r"address\s*\(\s*this\s*\)"
+    r"|(?:msg|tx|block)\s*\.\s*[A-Za-z_]\w*"
+    r"|[A-Za-z_]\w*"
+)
+SALT_ASSIGN = re.compile(
+    r"(?:(?:bytes32|bytes(?:\s+(?:memory|calldata|storage))?|u?int(?:\d+)?)\s+)?"
+    r"(?P<name>[A-Za-z_]\w*)\s*=(?!=)\s*(?P<expr>[^;]+);"
+)
+FILE_SALT_CONST = re.compile(
+    r"\b(?:bytes32|bytes|u?int(?:\d+)?)\s+(?:(?:public|private|internal)\s+)*"
+    r"(?:constant|immutable)\s+(?P<name>[A-Za-z_]\w*)\s*=\s*(?P<expr>[^;]+);",
+    re.IGNORECASE,
+)
+# Public tx / block fields. Hashing only these is still front-runnable.
+WEAK_SALT_TOKENS = frozenset(
+    {
+        "msg.sender",
+        "tx.origin",
+        "block.timestamp",
+        "block.number",
+        "now",
+        "address(this)",
+        "caller",
+        "origin",
+        "timestamp",
+        "number",
+    }
+)
+# Casts, hashes, ABI encoders, and other public env fields that add no uniqueness.
+SALT_WRAPPER_TOKENS = frozenset(
+    {
+        "keccak256",
+        "sha256",
+        "ripemd160",
+        "abi",
+        "encode",
+        "encodepacked",
+        "encodewithselector",
+        "encodewithsignature",
+        "encodecall",
+        "bytes32",
+        "bytes",
+        "uint256",
+        "uint160",
+        "uint",
+        "int256",
+        "int",
+        "address",
+        "this",
+        "packed",
+        "hex",
+        "true",
+        "false",
+        "block.chainid",
+        "chainid",
+        "block.coinbase",
+        "coinbase",
+        "block.basefee",
+        "basefee",
+        "block.gaslimit",
+        "gaslimit",
+        "msg.value",
+        "msg.data",
+        "msg.sig",
+        "callvalue",
+        "calldataload",
+        "calldatasize",
+        "gas",
+        "gasleft",
+        "add",
+        "sub",
+        "mul",
+        "div",
+        "mod",
+        "and",
+        "or",
+        "xor",
+        "not",
+        "shl",
+        "shr",
+        "byte",
+        "mload",
+        "mstore",
+    }
+)
+PREDICTABLE_CREATE2_SALT_MESSAGE = (
+    "create2 salt is derived only from msg.sender / block.timestamp / "
+    "block.number, so a frontrunner can deploy to the same address. Mix in a "
+    "caller-chosen nonce or a stored counter."
+)
+
+
+def _option_value(options: str, key: str) -> str | None:
+    """Value of ``key:`` in a ``{salt: x, value: y}`` options object."""
+    for part in _split_top_level_args(options):
+        if ":" not in part:
+            continue
+        name, value = part.split(":", 1)
+        if name.strip() == key:
+            return value.strip()
+    return None
+
+
+def _iter_create2_salts(source: str) -> Iterator[tuple[int, str]]:
+    """``(offset, salt expression)`` for each high-level or assembly CREATE2."""
+    for match in NEW_WITH_OPTIONS.finditer(source):
+        open_index = match.end() - 1
+        body = _extract_brace_body(source, open_index)
+        if body is None:
+            continue
+        salt = _option_value(body, "salt")
+        if salt:
+            yield match.start(), salt
+    for match in CREATE2_CALL.finditer(source):
+        args = _extract_paren_args(source, match.end() - 1)
+        if args is None:
+            continue
+        parts = _split_top_level_args(args)
+        if len(parts) >= 4:
+            yield match.start(), parts[3]
+    for match in CREATE2_LIB_DEPLOY.finditer(source):
+        args = _extract_paren_args(source, match.end() - 1)
+        if args is None:
+            continue
+        parts = _split_top_level_args(args)
+        if len(parts) >= 2:
+            yield match.start(), parts[1]
+
+
+def _salt_tokens(expr: str) -> list[str]:
+    """Identifiers in a salt expression, with ``msg.sender`` kept as one token."""
+    tokens: list[str] = []
+    for match in SALT_TOKEN.finditer(expr):
+        tokens.append(re.sub(r"\s+", "", match.group(0)))
+    return tokens
+
+
+def _file_salt_constants(source: str) -> dict[str, str]:
+    """``bytes32 constant NAME = expr`` (and immutable) bindings in the file."""
+    env: dict[str, str] = {}
+    for match in FILE_SALT_CONST.finditer(source):
+        env[match.group("name")] = match.group("expr").strip()
+    return env
+
+
+def _local_salt_assigns(body: str) -> dict[str, str]:
+    """Simple ``name = expr;`` bindings in a function body, last write wins."""
+    env: dict[str, str] = {}
+    for match in SALT_ASSIGN.finditer(body):
+        name = match.group("name")
+        # Skip ``==`` leftovers and comparisons that slipped through.
+        before = body[max(0, match.start("name") - 1) : match.start("name")]
+        if before in ("=", "!", "<", ">", "+", "-", "*", "/", "&", "|", "^"):
+            continue
+        env[name] = match.group("expr").strip()
+    return env
+
+
+def _resolve_salt_expr(expr: str, env: dict[str, str], skip: set[str]) -> str:
+    """Inline local / constant names in ``expr`` a few times."""
+    result = expr
+    for _ in range(8):
+        changed = False
+        for name, value in env.items():
+            if name in skip:
+                continue
+            pattern = re.compile(rf"\b{re.escape(name)}\b")
+            if pattern.search(result) is None:
+                continue
+            result = pattern.sub(f"({value})", result)
+            changed = True
+        if not changed:
+            break
+    return result
+
+
+def _is_weak_create2_salt(expr: str) -> bool:
+    """True when every identifier is a public tx/block field or a hash/cast wrapper."""
+    tokens = _salt_tokens(expr)
+    if not tokens:
+        return False
+    saw_weak = False
+    for token in tokens:
+        folded = token.lower()
+        if token in WEAK_SALT_TOKENS or folded in WEAK_SALT_TOKENS:
+            saw_weak = True
+            continue
+        if folded in SALT_WRAPPER_TOKENS:
+            continue
+        return False
+    return saw_weak
+
+
+def _detect_predictable_create2_salt(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # CREATE2 addresses are keccak(0xff ++ deployer ++ salt ++ initcode).
+    # A salt built only from msg.sender, the block time, or the block number
+    # is public before the tx lands, so anyone can deploy to the same address.
+    # Hashing those fields together does not help. A caller-chosen nonce or a
+    # stored counter does.
+    code_lines = _code_only_lines(lines)
+    source = "\n".join(code_lines)
+    assembly = _assembly_lines(code_lines)
+    constants = _file_salt_constants(source)
+    funcs = list(_iter_functions(lines, include_constructors=True))
+    reported: set[int] = set()
+    for offset, salt in _iter_create2_salts(source):
+        line_no = source[:offset].count("\n") + 1
+        if ignore_next_lines and line_no in ignore_next_lines:
+            continue
+        if line_no in reported:
+            continue
+        if CREATE2_CALL.match(source, offset) is not None and line_no not in assembly:
+            continue
+        env = dict(constants)
+        skip: set[str] = set()
+        for func in funcs:
+            if func.start_line <= line_no <= func.end_line:
+                body = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+                skip = _param_names(func.header)
+                env.update(_local_salt_assigns(body))
+                break
+        resolved = _resolve_salt_expr(salt, env, skip)
+        if not _is_weak_create2_salt(resolved):
+            continue
+        reported.add(line_no)
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A060",
+            severity="HIGH",
+            message=PREDICTABLE_CREATE2_SALT_MESSAGE,
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -5670,6 +5917,7 @@ _DETECTORS = (
     _detect_first_deposit_one_to_one,
     _detect_unguarded_authorize_upgrade,
     _detect_empty_catch,
+    _detect_predictable_create2_salt,
 )
 
 
@@ -5734,6 +5982,7 @@ _DETECTOR_CODE = {
     _detect_first_deposit_one_to_one: "A057",
     _detect_unguarded_authorize_upgrade: "A058",
     _detect_empty_catch: "A059",
+    _detect_predictable_create2_salt: "A060",
 }
 
 

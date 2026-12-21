@@ -613,3 +613,15 @@ contract SilentPing {
         }
     }
 }
+
+// CREATE2 salt is only msg.sender, so a frontrunner can take the address.
+contract PredictableClone {}
+
+contract PredictableFactory {
+    function deploy() external returns (address) {
+        return address(
+            // A060
+            new PredictableClone{salt: keccak256(abi.encodePacked(msg.sender))}()
+        );
+    }
+}

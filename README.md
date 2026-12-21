@@ -72,6 +72,7 @@ Rules
 | A057 | HIGH     | ERC-4626 first deposit mints shares 1:1 when `totalSupply()` is 0 |
 | A058 | HIGH     | UUPS `_authorizeUpgrade` with no caller check |
 | A059 | MEDIUM   | Empty `catch` swallows a revert from an external call |
+| A060 | HIGH     | CREATE2 salt derived only from `msg.sender` / `block.timestamp` |
 
 Install
 - Python 3.11+

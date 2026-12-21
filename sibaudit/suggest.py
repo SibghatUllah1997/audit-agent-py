@@ -434,6 +434,12 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Handle the failure in the catch, emit it, or let the revert bubble.",
         (),
     ),
+    (
+        "A060",
+        "Hash a caller-chosen nonce or a stored counter into the CREATE2 salt, "
+        "not just msg.sender or the block time.",
+        (),
+    ),
 )
 
 
