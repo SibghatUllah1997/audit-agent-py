@@ -637,3 +637,23 @@ contract ConstantFactory {
         );
     }
 }
+
+// EIP-712 domain separator cached at deploy, so a fork keeps the old chain id.
+contract CachedMail {
+    // A062
+    bytes32 public immutable DOMAIN_SEPARATOR;
+
+    constructor() {
+        DOMAIN_SEPARATOR = keccak256(
+            abi.encode(
+                keccak256(
+                    "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+                ),
+                keccak256(bytes("Mail")),
+                keccak256(bytes("one")),
+                block.chainid,
+                address(this)
+            )
+        );
+    }
+}

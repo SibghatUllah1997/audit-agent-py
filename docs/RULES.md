@@ -2783,3 +2783,59 @@ contract Factory {
     }
 }
 ```
+
+## A062: EIP-712 `DOMAIN_SEPARATOR` cached as `immutable` / `constant`
+
+Severity: **HIGH**
+
+An EIP-712 domain separator hashes `block.chainid` and `address(this)`. Storing that hash as `immutable` or `constant`, or assigning it once in a constructor or `initialize`, freezes the chain id at deploy time. After a fork the old signatures still verify. Hash it on every call, or cache it and rebuild when `block.chainid` no longer matches the stored id.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Mail {
+    bytes32 public immutable DOMAIN_SEPARATOR;
+
+    constructor() {
+        DOMAIN_SEPARATOR = keccak256(
+            abi.encode(
+                keccak256(
+                    "EIP712Domain(string name,string version,"
+                    "uint256 chainId,address verifyingContract)"
+                ),
+                keccak256(bytes("Mail")),
+                keccak256(bytes("one")),
+                block.chainid,
+                address(this)
+            )
+        );
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Mail {
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                keccak256(
+                    "EIP712Domain(string name,string version,"
+                    "uint256 chainId,address verifyingContract)"
+                ),
+                keccak256(bytes("Mail")),
+                keccak256(bytes("one")),
+                block.chainid,
+                address(this)
+            )
+        );
+    }
+}
+```

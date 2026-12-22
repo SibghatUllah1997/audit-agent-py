@@ -397,3 +397,11 @@ def test_sample_contract_flags_constant_create2_salt() -> None:
     assert len(hits) == 1
     assert "new ConstantClone{salt: bytes32(0)}" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_cached_domain_separator() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A062"]
+    assert len(hits) == 1
+    assert "bytes32 public immutable DOMAIN_SEPARATOR" in hits[0].line_text
+    assert hits[0].severity == "HIGH"

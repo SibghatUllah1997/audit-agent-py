@@ -5921,6 +5921,103 @@ def _detect_constant_create2_salt(
         )
 
 
+# --- A062: EIP-712 DOMAIN_SEPARATOR cached as immutable / constant ---
+SEPARATOR_NAME_RE = r"_*(?:(?:cached|eip712)_)?domain_?separator(?:_?v\d+)?"
+BYTES32_SEPARATOR_DECL = re.compile(
+    rf"(?i)\bbytes32\b(?P<qual>(?:\s+(?:public|private|internal|constant|"
+    rf"immutable|override|transient|virtual))*)\s+(?P<name>{SEPARATOR_NAME_RE})\b"
+)
+SEPARATOR_ASSIGN = re.compile(rf"(?i)\b(?P<name>{SEPARATOR_NAME_RE})\s*=(?!=)")
+# Rebuild-on-fork compares chainid to a stored id, not to a literal.
+CHAINID_VS_NAME = re.compile(
+    r"(?i)(?:block\s*\.\s*chainid|chainid\s*\(\s*\))\s*(?:==|!=)\s*[A-Za-z_]\w*"
+    r"|[A-Za-z_]\w*\s*(?:==|!=)\s*(?:block\s*\.\s*chainid|chainid\s*\(\s*\))"
+)
+CACHED_DOMAIN_SEPARATOR_MESSAGE = (
+    "EIP-712 DOMAIN_SEPARATOR is cached as immutable/constant, so a fork "
+    "keeps the old chain id and signatures still verify. Rebuild it when "
+    "block.chainid changes, or hash it on every call."
+)
+
+
+def _func_at_line(funcs: Sequence[_FunctionInfo], line_no: int) -> _FunctionInfo | None:
+    """Function whose body covers ``line_no``, if any."""
+    for func in funcs:
+        if func.start_line <= line_no <= func.end_line:
+            return func
+    return None
+
+
+def _detect_cached_domain_separator(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # Baking chainid into a domain separator at deploy time (immutable,
+    # constant, or assigned in a constructor / initialize) leaves it valid
+    # after a fork, so old-chain signatures still verify. Hashing it on
+    # every call, or rebuilding when block.chainid != cachedChainId, is fine.
+    code_lines = _code_only_lines(lines)
+    source = "\n".join(code_lines)
+    if CHAINID_VS_NAME.search(source):
+        return
+    assembly = _assembly_lines(code_lines)
+    funcs = list(_iter_functions(lines, include_constructors=True))
+    func_lines: set[int] = set()
+    for func in funcs:
+        func_lines.update(range(func.start_line, func.end_line + 1))
+    state_names: set[str] = set()
+    flagged_names: set[str] = set()
+    reported: set[int] = set()
+
+    for match in BYTES32_SEPARATOR_DECL.finditer(source):
+        line_no = source[: match.start()].count("\n") + 1
+        if line_no in func_lines or line_no in assembly:
+            continue
+        name = match.group("name")
+        state_names.add(name.lower())
+        qual = match.group("qual").lower()
+        initialized = source[match.end() :].lstrip().startswith("=")
+        cached = "constant" in qual or "immutable" in qual or initialized
+        if not cached:
+            continue
+        flagged_names.add(name.lower())
+        if ignore_next_lines and line_no in ignore_next_lines:
+            continue
+        if line_no in reported:
+            continue
+        reported.add(line_no)
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A062",
+            severity="HIGH",
+            message=CACHED_DOMAIN_SEPARATOR_MESSAGE,
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+    for match in SEPARATOR_ASSIGN.finditer(source):
+        line_no = source[: match.start()].count("\n") + 1
+        if line_no in reported or line_no in assembly:
+            continue
+        if ignore_next_lines and line_no in ignore_next_lines:
+            continue
+        name = match.group("name")
+        folded = name.lower()
+        if folded in flagged_names or folded not in state_names:
+            continue
+        func = _func_at_line(funcs, line_no)
+        if func is None or func.is_view_or_pure:
+            continue
+        reported.add(line_no)
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A062",
+            severity="HIGH",
+            message=CACHED_DOMAIN_SEPARATOR_MESSAGE,
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -5983,6 +6080,7 @@ _DETECTORS = (
     _detect_empty_catch,
     _detect_predictable_create2_salt,
     _detect_constant_create2_salt,
+    _detect_cached_domain_separator,
 )
 
 
@@ -6049,6 +6147,7 @@ _DETECTOR_CODE = {
     _detect_empty_catch: "A059",
     _detect_predictable_create2_salt: "A060",
     _detect_constant_create2_salt: "A061",
+    _detect_cached_domain_separator: "A062",
 }
 
 

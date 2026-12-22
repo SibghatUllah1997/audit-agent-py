@@ -445,6 +445,12 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Do not use a fixed CREATE2 salt; hash in a caller-chosen nonce or a stored counter.",
         (),
     ),
+    (
+        "A062",
+        "Hash the EIP-712 domain separator on every call, or rebuild it when "
+        "block.chainid no longer matches the cached chain id.",
+        (),
+    ),
 )
 
 

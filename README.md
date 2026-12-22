@@ -74,6 +74,7 @@ Rules
 | A059 | MEDIUM   | Empty `catch` swallows a revert from an external call |
 | A060 | HIGH     | CREATE2 salt derived only from `msg.sender` / `block.timestamp` |
 | A061 | HIGH     | CREATE2 salt is a constant / `bytes32(0)` |
+| A062 | HIGH     | EIP-712 `DOMAIN_SEPARATOR` cached as `immutable` / `constant` |
 
 Install
 - Python 3.11+
