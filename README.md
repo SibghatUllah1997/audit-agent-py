@@ -75,6 +75,7 @@ Rules
 | A060 | HIGH     | CREATE2 salt derived only from `msg.sender` / `block.timestamp` |
 | A061 | HIGH     | CREATE2 salt is a constant / `bytes32(0)` |
 | A062 | HIGH     | EIP-712 `DOMAIN_SEPARATOR` cached as `immutable` / `constant` |
+| A063 | HIGH     | EIP-712 domain typehash missing `chainId` or `verifyingContract` |
 
 Install
 - Python 3.11+

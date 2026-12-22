@@ -948,6 +948,51 @@ YUL_PREVRANDAO_PATTERN = re.compile(r"(?<![\w.])(?P<field>prevrandao|difficulty)
 ASSEMBLY_START_PATTERN = re.compile(r"\bassembly\b[^{;]*\{")
 
 
+def _lines_without_comments(lines: list[str]) -> list[str]:
+    """Blank line and block comments, keeping string literals and line count."""
+    out: list[str] = []
+    in_block = False
+    for line in lines:
+        chars: list[str] = []
+        i = 0
+        quote = ""
+        while i < len(line):
+            char = line[i]
+            nxt = line[i + 1] if i + 1 < len(line) else ""
+            if in_block:
+                if char == "*" and nxt == "/":
+                    in_block = False
+                    i += 2
+                else:
+                    i += 1
+                continue
+            if quote:
+                chars.append(char)
+                if char == "\\":
+                    if nxt:
+                        chars.append(nxt)
+                        i += 2
+                    else:
+                        i += 1
+                    continue
+                if char == quote:
+                    quote = ""
+                i += 1
+                continue
+            if char == "/" and nxt == "/":
+                break
+            if char == "/" and nxt == "*":
+                in_block = True
+                i += 2
+                continue
+            if char in {'"', "'"}:
+                quote = char
+            chars.append(char)
+            i += 1
+        out.append("".join(chars))
+    return out
+
+
 def _code_only_lines(lines: list[str]) -> list[str]:
     """Blank out comments (line and block) and string literals, keeping line count."""
     out: list[str] = []
@@ -6018,6 +6063,156 @@ def _detect_cached_domain_separator(
         )
 
 
+# --- A063: EIP-712 domain typehash / hash missing chainId or verifyingContract ---
+KECCAK256_CALL = re.compile(r"\bkeccak256\s*\(")
+ABI_ENCODE_HEAD = re.compile(r"\s*abi\s*\.\s*encode(?:packed)?\s*\(", re.IGNORECASE)
+STRING_LIT = re.compile(r'(?P<q>["\'])(?P<body>(?:\\.|[^\\])*?)(?P=q)')
+DOMAIN_TYPEHASH_IDENT = re.compile(r"(?i)\b_*(?:eip712_?)?(?:domain_?)?typehash\b")
+CHAINID_ARG = re.compile(
+    r"block\s*\.\s*chainid|\bchainid\s*\(\s*\)|\bchain_?id\b",
+    re.IGNORECASE,
+)
+VERIFYING_ARG = re.compile(
+    r"address\s*\(\s*this\s*\)"
+    r"|address\s*\(\s*\)"
+    r"|\b_?verifyingContract\b",
+    re.IGNORECASE,
+)
+SEPARATOR_BEFORE = re.compile(rf"(?i)\b{SEPARATOR_NAME_RE}\s*=\s*$")
+EIP712_TYPE_MESSAGE = (
+    "EIP-712 domain typehash is missing {fields}, so signatures can be "
+    "replayed on another chain or contract. Include chainId and "
+    "verifyingContract and pass block.chainid and address(this) when hashing."
+)
+EIP712_ENCODE_MESSAGE = (
+    "EIP-712 domain hash omits {fields} in abi.encode, so signatures can "
+    "be replayed on another chain or contract. Pass block.chainid and "
+    "address(this) when hashing the domain."
+)
+
+
+def _inside_string(source: str, index: int) -> bool:
+    """True if ``index`` sits inside a string literal in ``source``."""
+    i = 0
+    quote = ""
+    while i < index:
+        char = source[i]
+        if quote:
+            if char == "\\":
+                i += 2
+                continue
+            if char == quote:
+                quote = ""
+            i += 1
+            continue
+        if char in {'"', "'"}:
+            quote = char
+        i += 1
+    return bool(quote)
+
+
+def _concatenated_strings(text: str) -> str:
+    """Join adjacent Solidity string literals in ``text``."""
+    return "".join(match.group("body") for match in STRING_LIT.finditer(text))
+
+
+def _eip712_type_missing(body: str) -> list[str]:
+    """Fields absent from an ``EIP712Domain(...)`` type string."""
+    folded = re.sub(r"\s+", "", body).lower()
+    if "eip712domain" not in folded:
+        return []
+    missing: list[str] = []
+    if "chainid" not in folded:
+        missing.append("chainId")
+    if "verifyingcontract" not in folded:
+        missing.append("verifyingContract")
+    return missing
+
+
+def _eip712_encode_missing(args: str) -> list[str]:
+    """Values absent from an ``abi.encode`` of a domain separator."""
+    # Type strings mention chainId / verifyingContract; those are names, not values.
+    code = STRING_LIT.sub(lambda match: match.group("q") + match.group("q"), args)
+    missing: list[str] = []
+    if CHAINID_ARG.search(code) is None:
+        missing.append("chainId")
+    if VERIFYING_ARG.search(code) is None:
+        missing.append("verifyingContract")
+    return missing
+
+
+def _abi_encode_args(inner: str) -> str | None:
+    """Argument text of ``abi.encode(...)`` / ``abi.encodePacked(...)`` in a keccak."""
+    match = ABI_ENCODE_HEAD.match(inner)
+    if match is None:
+        return None
+    return _extract_paren_args(inner, match.end() - 1)
+
+
+def _join_missing_fields(fields: list[str]) -> str:
+    if len(fields) == 1:
+        return fields[0]
+    return " and ".join(fields)
+
+
+def _detect_eip712_domain_fields(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # An EIP-712 domain must bind the signature to this chain and this
+    # contract. A typehash without chainId / verifyingContract, or an
+    # abi.encode of the domain that never passes block.chainid / address(this),
+    # can be replayed after a fork or at another deployment.
+    code_lines = _lines_without_comments(lines)
+    source = "\n".join(code_lines)
+    assembly = _assembly_lines(_code_only_lines(lines))
+    reported: set[int] = set()
+    for match in KECCAK256_CALL.finditer(source):
+        if _inside_string(source, match.start()):
+            continue
+        open_index = match.end() - 1
+        inner = _extract_paren_args(source, open_index)
+        if inner is None:
+            continue
+        line_no = source[: match.start()].count("\n") + 1
+        if ignore_next_lines and line_no in ignore_next_lines:
+            continue
+        if line_no in reported or line_no in assembly:
+            continue
+        type_body = _concatenated_strings(inner)
+        type_missing = _eip712_type_missing(type_body)
+        if type_missing:
+            reported.add(line_no)
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A063",
+                severity="HIGH",
+                message=EIP712_TYPE_MESSAGE.format(fields=_join_missing_fields(type_missing)),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+            continue
+        encode_args = _abi_encode_args(inner)
+        if encode_args is None:
+            continue
+        left = re.sub(r"\s+", " ", source[: match.start()])
+        assigned = SEPARATOR_BEFORE.search(left[-120:]) is not None
+        hashes_typehash = DOMAIN_TYPEHASH_IDENT.search(encode_args) is not None
+        if not assigned and not hashes_typehash:
+            continue
+        encode_missing = _eip712_encode_missing(encode_args)
+        if not encode_missing:
+            continue
+        reported.add(line_no)
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A063",
+            severity="HIGH",
+            message=EIP712_ENCODE_MESSAGE.format(fields=_join_missing_fields(encode_missing)),
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6081,6 +6276,7 @@ _DETECTORS = (
     _detect_predictable_create2_salt,
     _detect_constant_create2_salt,
     _detect_cached_domain_separator,
+    _detect_eip712_domain_fields,
 )
 
 
@@ -6148,6 +6344,7 @@ _DETECTOR_CODE = {
     _detect_predictable_create2_salt: "A060",
     _detect_constant_create2_salt: "A061",
     _detect_cached_domain_separator: "A062",
+    _detect_eip712_domain_fields: "A063",
 }
 
 

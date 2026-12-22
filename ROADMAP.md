@@ -167,3 +167,10 @@ Upgradeable-proxy caller checks. Same pace: one shippable step per day, heuristi
 - [x] Day 95: Add `--quiet` to suppress the text summary footer (machine formats stay as they are)
 - [x] Day 96: Add rule A060: `create2` salt derived only from `msg.sender` / `block.timestamp` (front-runnable)
 - [x] Day 97: Add rule A061: `create2` salt is a constant / `bytes32(0)` (address is known before the tx)
+
+# Phase 16
+
+EIP-712 domain separators. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 98: Add rule A062: EIP-712 `DOMAIN_SEPARATOR` cached as `immutable` / `constant` (stale chain id after a fork)
+- [x] Day 99: Add rule A063: EIP-712 domain typehash missing `chainId` or `verifyingContract`

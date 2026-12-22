@@ -713,3 +713,21 @@ def test_constant_create2_rule_is_documented_and_day_97_is_done() -> None:
     assert "A061" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 97: Add rule A061" in roadmap
+
+
+def test_cached_domain_separator_rule_is_documented_and_day_98_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A062 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A062" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 98: Add rule A062" in roadmap
+
+
+def test_eip712_domain_fields_rule_is_documented_and_day_99_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A063 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A063" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 99: Add rule A063" in roadmap

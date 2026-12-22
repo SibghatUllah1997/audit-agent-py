@@ -451,6 +451,17 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "block.chainid no longer matches the cached chain id.",
         (),
     ),
+    (
+        "A063",
+        "Include chainId and verifyingContract in the EIP-712 domain typehash "
+        "and pass block.chainid and address(this) when hashing it.",
+        (
+            (
+                "abi.encode",
+                "Pass block.chainid and address(this) into the EIP-712 domain hash.",
+            ),
+        ),
+    ),
 )
 
 

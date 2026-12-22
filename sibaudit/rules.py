@@ -2716,6 +2716,38 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A063",
+        severity="HIGH",
+        title="EIP-712 domain typehash missing `chainId` or `verifyingContract`",
+        rationale=(
+            "EIP-712 binds a signature to one chain and one contract by hashing "
+            "`chainId` and `verifyingContract` into the domain. A typehash that "
+            "omits those fields, or an `abi.encode` of the domain that never "
+            "passes `block.chainid` and `address(this)`, can be replayed on a "
+            "fork or at another deployment. Put both fields in the type string "
+            "and pass the live values when hashing."
+        ),
+        flagged=_sol(
+            """
+            contract Mail {
+                bytes32 public constant TYPEHASH = keccak256(
+                    "EIP712Domain(string name,string version)"
+                );
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Mail {
+                bytes32 public constant TYPEHASH = keccak256(
+                    "EIP712Domain(string name,string version,"
+                    "uint256 chainId,address verifyingContract)"
+                );
+            }
+            """
+        ),
+    ),
 )
 
 

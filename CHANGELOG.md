@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22
+- Added rule A062 to flag an EIP-712 `DOMAIN_SEPARATOR` stored as `immutable` or `constant`, or assigned once in a constructor / `initialize`. After a fork the cached chain id is stale, so signatures from the old chain still verify. Hashing it on every call, or rebuilding when `block.chainid` changes, stays quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Added rule A063 to flag an `EIP712Domain` typehash that omits `chainId` or `verifyingContract`, and a domain `abi.encode` that never passes `block.chainid` or `address(this)`. Signatures can then be replayed on another chain or at another address. Added a sample and a fix hint.
+- Marked days 98 and 99 complete on the roadmap.
+
 ## 2026-12-21
 - Added rule A060 to flag a CREATE2 salt derived only from `msg.sender`, `tx.origin`, `block.timestamp`, or `block.number`. Hashing those fields together still counts; a caller-supplied nonce or a stored counter stays quiet. High-level `new Foo{salt: ...}`, assembly `create2`, and `Create2.deploy` are all checked. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Added rule A061 to flag a CREATE2 salt that is a constant (`0`, `bytes32(0)`, a hex literal, or a named `constant` / `immutable`). The address is known at compile time, so a frontrunner can claim it. Added a sample and a fix hint.

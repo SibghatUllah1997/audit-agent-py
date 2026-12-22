@@ -657,3 +657,10 @@ contract CachedMail {
         );
     }
 }
+
+// EIP-712 typehash omits chainId and verifyingContract, so a signature can replay.
+contract ShortDomain {
+    bytes32 public constant TYPEHASH =
+        // A063
+        keccak256("EIP712Domain(string name,string version)");
+}
