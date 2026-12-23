@@ -731,3 +731,21 @@ def test_eip712_domain_fields_rule_is_documented_and_day_99_is_done() -> None:
     assert "A063" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 99: Add rule A063" in roadmap
+
+
+def test_missing_eip712_prefix_rule_is_documented_and_day_100_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A064 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A064" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 100: Add rule A064" in roadmap
+
+
+def test_stale_signature_nonce_rule_is_documented_and_day_101_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A065 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A065" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 101: Add rule A065" in roadmap

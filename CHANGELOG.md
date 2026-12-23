@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23
+- Added rule A064 to flag an EIP-712 typed-data hash that packs the domain separator without the `\x19\x01` prefix, so the digest does not match wallets. Hashing with that prefix, `hex"1901"` / `bytes2(0x1901)`, or `_hashTypedDataV4` stays quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Added rule A065 to flag a signature check that reads `nonces[owner]` but never increments it, so the same signature can be submitted again. `nonces[owner]++`, `_useNonce`, or `used[hash] = true` stays quiet. Added a sample and a fix hint.
+- Started phase 17 on the roadmap (days 100 and 101) and marked both complete.
+
 ## 2026-12-22
 - Added rule A062 to flag an EIP-712 `DOMAIN_SEPARATOR` stored as `immutable` or `constant`, or assigned once in a constructor / `initialize`. After a fork the cached chain id is stale, so signatures from the old chain still verify. Hashing it on every call, or rebuilding when `block.chainid` changes, stays quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Added rule A063 to flag an `EIP712Domain` typehash that omits `chainId` or `verifyingContract`, and a domain `abi.encode` that never passes `block.chainid` or `address(this)`. Signatures can then be replayed on another chain or at another address. Added a sample and a fix hint.
