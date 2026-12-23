@@ -76,6 +76,7 @@ Rules
 | A061 | HIGH     | CREATE2 salt is a constant / `bytes32(0)` |
 | A062 | HIGH     | EIP-712 `DOMAIN_SEPARATOR` cached as `immutable` / `constant` |
 | A063 | HIGH     | EIP-712 domain typehash missing `chainId` or `verifyingContract` |
+| A064 | HIGH     | EIP-712 typed-data hash missing the `\x19\x01` prefix |
 
 Install
 - Python 3.11+

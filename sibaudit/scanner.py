@@ -6213,6 +6213,65 @@ def _detect_eip712_domain_fields(
         )
 
 
+# --- A064: EIP-712 typed-data hash missing the \x19\x01 prefix ---
+SEPARATOR_IN_ARGS = re.compile(rf"(?i)\b{SEPARATOR_NAME_RE}\b")
+EIP712_PREFIX = re.compile(
+    r"(?i)\\x19\\x01"
+    r"|hex[\"']0*1901[\"']"
+    r"|bytes2\s*\(\s*0x0*1901\s*\)"
+    r"|uint16\s*\(\s*0x0*1901\s*\)"
+    r"|\b0x0*1901\b"
+    r"|\beip712_?prefix\b"
+)
+MISSING_EIP712_PREFIX_MESSAGE = (
+    'EIP-712 typed-data hash packs the domain separator without the '
+    '"\\x19\\x01" prefix, so the digest does not match EIP-712 wallets. '
+    'Use keccak256(abi.encodePacked("\\x19\\x01", domainSeparator, structHash)).'
+)
+
+
+def _detect_missing_eip712_prefix(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # The EIP-712 digest is keccak256(abi.encodePacked("\x19\x01",
+    # domainSeparator, structHash)). Packing the separator and the struct
+    # hash without that prefix, or with the personal_sign prefix instead,
+    # produces a different digest than wallets, so signatures will not match.
+    code_lines = _lines_without_comments(lines)
+    source = "\n".join(code_lines)
+    assembly = _assembly_lines(_code_only_lines(lines))
+    reported: set[int] = set()
+    for match in KECCAK256_CALL.finditer(source):
+        if _inside_string(source, match.start()):
+            continue
+        inner = _extract_paren_args(source, match.end() - 1)
+        if inner is None:
+            continue
+        encode_args = _abi_encode_args(inner)
+        if encode_args is None:
+            continue
+        # Names live in code; the prefix lives in a string or hex literal.
+        code_args = STRING_LIT.sub(lambda m: m.group("q") + m.group("q"), encode_args)
+        if SEPARATOR_IN_ARGS.search(code_args) is None:
+            continue
+        if EIP712_PREFIX.search(encode_args) is not None:
+            continue
+        line_no = source[: match.start()].count("\n") + 1
+        if ignore_next_lines and line_no in ignore_next_lines:
+            continue
+        if line_no in reported or line_no in assembly:
+            continue
+        reported.add(line_no)
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A064",
+            severity="HIGH",
+            message=MISSING_EIP712_PREFIX_MESSAGE,
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6277,6 +6336,7 @@ _DETECTORS = (
     _detect_constant_create2_salt,
     _detect_cached_domain_separator,
     _detect_eip712_domain_fields,
+    _detect_missing_eip712_prefix,
 )
 
 
@@ -6345,6 +6405,7 @@ _DETECTOR_CODE = {
     _detect_constant_create2_salt: "A061",
     _detect_cached_domain_separator: "A062",
     _detect_eip712_domain_fields: "A063",
+    _detect_missing_eip712_prefix: "A064",
 }
 
 

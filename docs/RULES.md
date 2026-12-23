@@ -2872,3 +2872,67 @@ contract Mail {
     );
 }
 ```
+
+## A064: EIP-712 typed-data hash missing the `\x19\x01` prefix
+
+Severity: **HIGH**
+
+EIP-712 wallets hash `keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash))`. Packing the domain separator and the struct hash without that prefix, or with the personal_sign prefix instead, produces a different digest. Signatures from wallets then fail, or a custom verifier accepts a digest that was never what the user signed. Put `"\x19\x01"` first in the packed hash, or call `_hashTypedDataV4`.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Mail {
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                keccak256(
+                    "EIP712Domain(string name,string version,"
+                    "uint256 chainId,address verifyingContract)"
+                ),
+                keccak256(bytes("Mail")),
+                keccak256(bytes("one")),
+                block.chainid,
+                address(this)
+            )
+        );
+    }
+
+    function digest(bytes32 structHash) public view returns (bytes32) {
+        return keccak256(abi.encodePacked(DOMAIN_SEPARATOR(), structHash));
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Mail {
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                keccak256(
+                    "EIP712Domain(string name,string version,"
+                    "uint256 chainId,address verifyingContract)"
+                ),
+                keccak256(bytes("Mail")),
+                keccak256(bytes("one")),
+                block.chainid,
+                address(this)
+            )
+        );
+    }
+
+    function digest(bytes32 structHash) public view returns (bytes32) {
+        return keccak256(
+            abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR(), structHash)
+        );
+    }
+}
+```

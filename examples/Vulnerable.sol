@@ -664,3 +664,27 @@ contract ShortDomain {
         // A063
         keccak256("EIP712Domain(string name,string version)");
 }
+
+// EIP-712 digest packs the domain separator without the 0x1901 prefix.
+contract BareTypedData {
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                keccak256(
+                    "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+                ),
+                keccak256(bytes("Mail")),
+                keccak256(bytes("one")),
+                block.chainid,
+                address(this)
+            )
+        );
+    }
+
+    function digest(bytes32 structHash) public view returns (bytes32) {
+        return keccak256(
+            // A064
+            abi.encodePacked(DOMAIN_SEPARATOR(), structHash)
+        );
+    }
+}

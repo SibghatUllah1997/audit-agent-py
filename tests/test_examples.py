@@ -414,3 +414,11 @@ def test_sample_contract_flags_eip712_domain_fields() -> None:
     assert "keccak256" in hits[0].line_text
     assert "EIP712Domain" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_missing_eip712_prefix() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A064"]
+    assert len(hits) == 1
+    assert "keccak256" in hits[0].line_text or "encodePacked" in hits[0].line_text
+    assert hits[0].severity == "HIGH"

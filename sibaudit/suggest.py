@@ -462,6 +462,12 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
             ),
         ),
     ),
+    (
+        "A064",
+        'Pack "\\x19\\x01", the domain separator, and the struct hash, or call '
+        "_hashTypedDataV4.",
+        (),
+    ),
 )
 
 

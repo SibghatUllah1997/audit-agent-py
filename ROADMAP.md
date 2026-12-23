@@ -174,3 +174,10 @@ EIP-712 domain separators. Same pace: one shippable step per day, heuristic and 
 
 - [x] Day 98: Add rule A062: EIP-712 `DOMAIN_SEPARATOR` cached as `immutable` / `constant` (stale chain id after a fork)
 - [x] Day 99: Add rule A063: EIP-712 domain typehash missing `chainId` or `verifyingContract`
+
+# Phase 17
+
+EIP-712 digest prefix and nonce consumption. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 100: Add rule A064: EIP-712 typed-data hash missing the `\x19\x01` prefix
+- [ ] Day 101: Add rule A065: signature nonce is read but never incremented (replay)
