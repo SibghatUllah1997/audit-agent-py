@@ -468,6 +468,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "_hashTypedDataV4.",
         (),
     ),
+    (
+        "A065",
+        "Increment nonces[owner] (or set used[hash] = true) after a successful recover.",
+        (),
+    ),
 )
 
 

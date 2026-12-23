@@ -6272,6 +6272,84 @@ def _detect_missing_eip712_prefix(
         )
 
 
+# --- A065: nonce is read when recovering a signature but never incremented ---
+NONCE_SLOT_RE = re.compile(r"(?i)\b_*(?:nonces?)\s*\[")
+NONCE_CONSUMED_RE = re.compile(
+    r"(?i)"
+    r"(?:\+\+|--)(?:\s*)_*(?:nonces?)\s*\["
+    r"|_*(?:nonces?)\s*\[[^\]]*\]\s*(?:\+\+|--|\+=\s*1\b)"
+    r"|_*(?:nonces?)\s*\[[^\]]*\]\s*=(?!=)[^;]*\+\s*1\b"
+    r"|_useNonce\s*\("
+    r"|_*(?:nonces?)\s*\[[^\]]*\]\s*\.\s*increment\s*\("
+    r"|_*(?:nonces?)\s*\.\s*increment\s*\("
+    r"|\b(?:used|executed|consumed|claimed|spent|redeemed|invalidated)\w*"
+    r"\s*\[[^\]]*\]\s*=(?!=)"
+)
+STALE_NONCE_MESSAGE = (
+    'Signature checked in "{name}" reads a nonce but never increments it, '
+    "so the same signature can be submitted again. Increment the nonce "
+    "(or record used[hash] = true) after a successful recover."
+)
+
+
+def _detect_stale_signature_nonce(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A signed nonce that is hashed but never consumed can be replayed. The
+    # usual fix is nonces[owner]++ (or _useNonce / used[hash] = true). A view
+    # helper that only checks a signature is left alone; callers that bump
+    # the nonce before calling a shared recover helper count as consuming it.
+    contracts = [c for c in _iter_contracts(lines) if c.kind == "contract"]
+    if not contracts:
+        return
+    functions = list(_iter_functions(lines, include_constructors=True))
+    code_lines = _code_only_lines(lines)
+    sources = {
+        id(func): "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        for func in functions
+    }
+    reported: set[int] = set()
+    for contract in contracts:
+        owned = [
+            func
+            for func in functions
+            if contract.start_line <= func.start_line <= contract.end_line
+        ]
+        for func in owned:
+            if func.name in SIGNATURE_VERIFIER_NAMES or func.is_view_or_pure:
+                continue
+            source = sources[id(func)]
+            match = SIGNATURE_CHECK_PATTERN.search(source)
+            if not match:
+                continue
+            callers = [
+                sources[id(other)]
+                for other in owned
+                if other is not func and _calls_function(sources[id(other)], func.name)
+            ]
+            evidence = "\n".join([source, *callers])
+            if not SIGNED_DIGEST_PATTERN.search(evidence):
+                continue
+            if NONCE_SLOT_RE.search(evidence) is None:
+                continue
+            if NONCE_CONSUMED_RE.search(evidence) is not None:
+                continue
+            line_no = func.start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            if line_no in reported:
+                continue
+            reported.add(line_no)
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A065",
+                severity="HIGH",
+                message=STALE_NONCE_MESSAGE.format(name=func.name),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6337,6 +6415,7 @@ _DETECTORS = (
     _detect_cached_domain_separator,
     _detect_eip712_domain_fields,
     _detect_missing_eip712_prefix,
+    _detect_stale_signature_nonce,
 )
 
 
@@ -6406,6 +6485,7 @@ _DETECTOR_CODE = {
     _detect_cached_domain_separator: "A062",
     _detect_eip712_domain_fields: "A063",
     _detect_missing_eip712_prefix: "A064",
+    _detect_stale_signature_nonce: "A065",
 }
 
 

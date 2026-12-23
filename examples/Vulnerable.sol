@@ -688,3 +688,24 @@ contract BareTypedData {
         );
     }
 }
+
+// Signature hashes a nonce but never increments it, so it can be replayed.
+contract StickyNonce {
+    mapping(address => uint256) public nonces;
+
+    function redeem(
+        address owner,
+        uint256 amount,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external {
+        bytes32 digest = keccak256(
+            abi.encode(block.chainid, owner, amount, nonces[owner], deadline)
+        );
+        // A065
+        address signer = ecrecover(digest, v, r, s);
+        require(signer != address(0) && signer == owner);
+    }
+}

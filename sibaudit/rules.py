@@ -2812,6 +2812,65 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A065",
+        severity="HIGH",
+        title="Signature nonce is read but never incremented",
+        rationale=(
+            "Putting a nonce in the signed data only helps if the contract then "
+            "consumes it. Hashing `nonces[owner]` and recovering the signer without "
+            "`nonces[owner]++` (or `used[hash] = true`) leaves the same signature "
+            "valid forever, so anyone can submit it again. Increment the nonce "
+            "after a successful recover, or record the digest as used."
+        ),
+        flagged=_sol(
+            """
+            contract Permit {
+                mapping(address => uint256) public nonces;
+
+                function permit(
+                    address owner,
+                    uint256 value,
+                    uint256 deadline,
+                    uint8 v,
+                    bytes32 r,
+                    bytes32 s
+                ) external {
+                    bytes32 digest = keccak256(
+                        abi.encode(
+                            block.chainid, owner, value, nonces[owner], deadline
+                        )
+                    );
+                    address signer = ecrecover(digest, v, r, s);
+                    require(signer != address(0) && signer == owner, "bad sig");
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Permit {
+                mapping(address => uint256) public nonces;
+
+                function permit(
+                    address owner,
+                    uint256 value,
+                    uint256 deadline,
+                    uint8 v,
+                    bytes32 r,
+                    bytes32 s
+                ) external {
+                    uint256 nonce = nonces[owner]++;
+                    bytes32 digest = keccak256(
+                        abi.encode(block.chainid, owner, value, nonce, deadline)
+                    );
+                    address signer = ecrecover(digest, v, r, s);
+                    require(signer != address(0) && signer == owner, "bad sig");
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

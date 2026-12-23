@@ -180,4 +180,4 @@ EIP-712 domain separators. Same pace: one shippable step per day, heuristic and 
 EIP-712 digest prefix and nonce consumption. Same pace: one shippable step per day, heuristic and dependency-free.
 
 - [x] Day 100: Add rule A064: EIP-712 typed-data hash missing the `\x19\x01` prefix
-- [ ] Day 101: Add rule A065: signature nonce is read but never incremented (replay)
+- [x] Day 101: Add rule A065: signature nonce is read but never incremented (replay)
