@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24
+- Added rule A066 to flag a Uniswap / Pancake / Aave / Balancer / ERC-3156 flash-loan or swap callback that never checks `msg.sender` is the pool, so anyone can call it and steal borrowed funds. `require(msg.sender == pair)`, `verifyCallback`, and `onlyPool` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Added rule A067 to flag a flash-loan callback that never checks the `sender` / `initiator` argument is this contract, so a third party can start the flash and hijack the callback. A pool check alone is not enough; `require(initiator == address(this))` stays quiet. Added a sample and a fix hint.
+- Started phase 18 on the roadmap (days 102 and 103) and marked both complete.
+
 ## 2026-12-23
 - Added rule A064 to flag an EIP-712 typed-data hash that packs the domain separator without the `\x19\x01` prefix, so the digest does not match wallets. Hashing with that prefix, `hex"1901"` / `bytes2(0x1901)`, or `_hashTypedDataV4` stays quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Added rule A065 to flag a signature check that reads `nonces[owner]` but never increments it, so the same signature can be submitted again. `nonces[owner]++`, `_useNonce`, or `used[hash] = true` stays quiet. Added a sample and a fix hint.

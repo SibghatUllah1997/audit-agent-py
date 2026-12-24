@@ -187,4 +187,4 @@ EIP-712 digest prefix and nonce consumption. Same pace: one shippable step per d
 Flash-loan callback authentication. Same pace: one shippable step per day, heuristic and dependency-free.
 
 - [x] Day 102: Add rule A066: flash-loan / AMM callback without checking `msg.sender` is the pool
-- [ ] Day 103: Add rule A067: flash-loan callback that does not require the initiator is this contract
+- [x] Day 103: Add rule A067: flash-loan callback that does not require the initiator is this contract

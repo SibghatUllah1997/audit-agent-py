@@ -749,3 +749,21 @@ def test_stale_signature_nonce_rule_is_documented_and_day_101_is_done() -> None:
     assert "A065" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 101: Add rule A065" in roadmap
+
+
+def test_unauthenticated_flash_callback_rule_is_documented_and_day_102_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A066 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A066" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 102: Add rule A066" in roadmap
+
+
+def test_unchecked_flash_initiator_rule_is_documented_and_day_103_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A067 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A067" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 103: Add rule A067" in roadmap

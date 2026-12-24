@@ -2919,6 +2919,66 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A067",
+        severity="HIGH",
+        title="Flash-loan callback that does not require the initiator is this contract",
+        rationale=(
+            "Uniswap V2 `uniswapV2Call`, ERC-3156 `onFlashLoan`, and Aave "
+            "`executeOperation` pass the address that started the flash. The pool "
+            "is `msg.sender`; the initiator is that argument. If it is never "
+            "checked, a third party can borrow against this contract and have the "
+            "callback spend or repay on their behalf. Require `sender == "
+            "address(this)` (or the account you intend to flash for)."
+        ),
+        flagged=_sol(
+            """
+            contract Flash {
+                address public immutable pair;
+                uint256 public borrowed;
+
+                constructor(address who) {
+                    require(who != address(0), "zero");
+                    pair = who;
+                }
+
+                function uniswapV2Call(
+                    address sender,
+                    uint256 amount0,
+                    uint256,
+                    bytes calldata
+                ) external {
+                    require(msg.sender == pair, "pair");
+                    borrowed = amount0;
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Flash {
+                address public immutable pair;
+                uint256 public borrowed;
+
+                constructor(address who) {
+                    require(who != address(0), "zero");
+                    pair = who;
+                }
+
+                function uniswapV2Call(
+                    address sender,
+                    uint256 amount0,
+                    uint256,
+                    bytes calldata
+                ) external {
+                    require(msg.sender == pair, "pair");
+                    require(sender == address(this), "initiator");
+                    borrowed = amount0;
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

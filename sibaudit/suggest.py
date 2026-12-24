@@ -478,6 +478,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Require msg.sender == pair (or call verifyCallback) at the start of the callback.",
         (),
     ),
+    (
+        "A067",
+        "Require sender == address(this) (or the account you intend to flash for).",
+        (),
+    ),
 )
 
 

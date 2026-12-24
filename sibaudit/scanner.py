@@ -6429,6 +6429,77 @@ def _detect_unauthenticated_flash_callback(
         )
 
 
+# --- A067: flash-loan callback does not require the initiator is this contract ---
+FLASH_INITIATOR_NAMES = frozenset(
+    {"sender", "initiator", "originator", "_sender", "_initiator"}
+)
+# Specs that always pass an initiator / original sender, even if unnamed.
+CALLBACKS_WITH_INITIATOR = frozenset(
+    {"uniswapv2call", "pancakecall", "onflashloan", "executeoperation"}
+)
+ZERO_ADDR_COMPARE_FMT = (
+    r"address\s*\(\s*0(?:x0+)?\s*\)\s*(?:==|!=)\s*(?<![A-Za-z0-9_.]){name}(?![A-Za-z0-9_])"
+    r"|(?<![A-Za-z0-9_.]){name}(?![A-Za-z0-9_])\s*(?:==|!=)\s*address\s*\(\s*0(?:x0+)?\s*\)"
+)
+BARE_NAME_COMPARE_FMT = (
+    r"(?<![A-Za-z0-9_.]){name}(?![A-Za-z0-9_])\s*(?:==|!=)"
+    r"|(?:==|!=)\s*(?<![A-Za-z0-9_.]){name}(?![A-Za-z0-9_])"
+)
+MISSING_FLASH_INITIATOR_MESSAGE = (
+    'Flash-loan callback "{name}" never checks that {param} is this contract, so '
+    "a third party can start the flash and hijack the callback. Require "
+    "{param} == address(this)."
+)
+
+
+def _flash_initiator_param(header: str) -> str | None:
+    """Return the `sender` / `initiator` argument name, if the callback names one."""
+    for name in _param_names(header):
+        if name.lower() in FLASH_INITIATOR_NAMES:
+            return name
+    return None
+
+
+def _bare_name_has_identity_check(text: str, name: str) -> bool:
+    """True if ``name`` is compared to something other than ``address(0)``.
+
+    ``msg.sender`` must not count as a use of a parameter named ``sender``.
+    """
+    escaped = re.escape(name)
+    stripped = re.sub(ZERO_ADDR_COMPARE_FMT.format(name=escaped), " ", text, flags=re.I)
+    return bool(re.search(BARE_NAME_COMPARE_FMT.format(name=escaped), stripped))
+
+
+def _detect_unchecked_flash_initiator(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # uniswapV2Call / onFlashLoan / executeOperation pass the address that
+    # started the flash. If that argument is never checked, anyone can borrow
+    # and have this contract's callback repay or spend on their behalf.
+    # A pair check (A066) is not enough: msg.sender is the pool, not the
+    # initiator. uniswapV3FlashCallback has no initiator argument and is skipped.
+    for func in _iter_functions(lines):
+        if not _is_flash_callback(func):
+            continue
+        if ignore_next_lines and func.start_line in ignore_next_lines:
+            continue
+        param = _flash_initiator_param(func.header)
+        if param is None and func.name.lower() not in CALLBACKS_WITH_INITIATOR:
+            continue
+        source = _flash_callback_source(lines, func)
+        if param is not None and _bare_name_has_identity_check(source, param):
+            continue
+        label = param if param is not None else "the initiator"
+        yield Finding(
+            file_path=file_path,
+            line_number=func.start_line,
+            code="A067",
+            severity="HIGH",
+            message=MISSING_FLASH_INITIATOR_MESSAGE.format(name=func.name, param=label),
+            line_text=lines[func.start_line - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6496,6 +6567,7 @@ _DETECTORS = (
     _detect_missing_eip712_prefix,
     _detect_stale_signature_nonce,
     _detect_unauthenticated_flash_callback,
+    _detect_unchecked_flash_initiator,
 )
 
 
@@ -6567,6 +6639,7 @@ _DETECTOR_CODE = {
     _detect_missing_eip712_prefix: "A064",
     _detect_stale_signature_nonce: "A065",
     _detect_unauthenticated_flash_callback: "A066",
+    _detect_unchecked_flash_initiator: "A067",
 }
 
 

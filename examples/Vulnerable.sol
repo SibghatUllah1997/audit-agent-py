@@ -719,3 +719,20 @@ contract OpenFlash {
         fee0 = fee0_;
     }
 }
+
+// Flash callback checks the pool but not the initiator, so a third party can hijack it.
+contract HijackableFlash {
+    address public immutable pair;
+    uint256 public borrowed;
+
+    constructor(address who) {
+        require(who != address(0));
+        pair = who;
+    }
+
+    function uniswapV2Call(address sender, uint256 amount0, uint256, bytes calldata) external {
+        require(msg.sender == pair);
+        // A067
+        borrowed = amount0;
+    }
+}

@@ -79,6 +79,7 @@ Rules
 | A064 | HIGH     | EIP-712 typed-data hash missing the `\x19\x01` prefix |
 | A065 | HIGH     | Signature nonce is read but never incremented |
 | A066 | HIGH     | Flash-loan / AMM callback without checking `msg.sender` is the pool |
+| A067 | HIGH     | Flash-loan callback that does not require the initiator is this contract |
 
 Install
 - Python 3.11+
