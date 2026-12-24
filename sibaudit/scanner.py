@@ -6350,6 +6350,85 @@ def _detect_stale_signature_nonce(
             )
 
 
+# --- A066: flash-loan / AMM callback without checking msg.sender is the pool ---
+FLASH_CALLBACK_NAMES = frozenset(
+    {
+        "uniswapv2call",
+        "uniswapv3flashcallback",
+        "uniswapv3swapcallback",
+        "pancakecall",
+        "pancakev3flashcallback",
+        "pancakev3swapcallback",
+        "onflashloan",
+        "executeoperation",
+        "receiveflashloan",
+        "algebraflashcallback",
+        "algebraswapcallback",
+    }
+)
+CALLBACK_POOL_CHECK = re.compile(
+    r"msg\.sender\s*(?:==|!=)"
+    r"|(?:==|!=)\s*msg\.sender"
+    r"|\bverifyCallback\s*\("
+    r"|\bCallbackValidation\b",
+    re.IGNORECASE,
+)
+UNAUTH_FLASH_CALLBACK_MESSAGE = (
+    'Flash-loan callback "{name}" never checks that msg.sender is the pool, so '
+    "anyone can call it and steal the borrowed funds. Require msg.sender == pair "
+    "(or call verifyCallback)."
+)
+
+
+def _is_flash_callback(func: _FunctionInfo) -> bool:
+    """True for a public/external Uniswap-style flash or swap callback."""
+    if func.name.lower() not in FLASH_CALLBACK_NAMES:
+        return False
+    if func.is_view_or_pure:
+        return False
+    return func.visibility not in {"internal", "private"}
+
+
+def _flash_callback_source(lines: list[str], func: _FunctionInfo) -> str:
+    """Comment- and string-stripped header plus body for a callback."""
+    clean = _code_only_lines(lines)
+    return "\n".join(clean[func.start_line - 1 : func.end_line])
+
+
+def _callback_checks_pool(source: str) -> bool:
+    """True if the callback authenticates the pool / pair as msg.sender."""
+    header, _, body = source.partition("{")
+    if ACCESS_MODIFIER_PATTERN.search(header):
+        return True
+    if CALLBACK_POOL_CHECK.search(header) or CALLBACK_POOL_CHECK.search(body):
+        return True
+    return _has_auth_check(body)
+
+
+def _detect_unauthenticated_flash_callback(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # Uniswap V2/V3, Pancake, Aave, Balancer, and ERC-3156 call the borrower
+    # back. If that function never checks msg.sender is the pool, anyone can
+    # invoke it and drain tokens the contract thought it borrowed.
+    for func in _iter_functions(lines):
+        if not _is_flash_callback(func):
+            continue
+        if ignore_next_lines and func.start_line in ignore_next_lines:
+            continue
+        source = _flash_callback_source(lines, func)
+        if _callback_checks_pool(source):
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=func.start_line,
+            code="A066",
+            severity="HIGH",
+            message=UNAUTH_FLASH_CALLBACK_MESSAGE.format(name=func.name),
+            line_text=lines[func.start_line - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6416,6 +6495,7 @@ _DETECTORS = (
     _detect_eip712_domain_fields,
     _detect_missing_eip712_prefix,
     _detect_stale_signature_nonce,
+    _detect_unauthenticated_flash_callback,
 )
 
 
@@ -6486,6 +6566,7 @@ _DETECTOR_CODE = {
     _detect_eip712_domain_fields: "A063",
     _detect_missing_eip712_prefix: "A064",
     _detect_stale_signature_nonce: "A065",
+    _detect_unauthenticated_flash_callback: "A066",
 }
 
 

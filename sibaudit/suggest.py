@@ -473,6 +473,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Increment nonces[owner] (or set used[hash] = true) after a successful recover.",
         (),
     ),
+    (
+        "A066",
+        "Require msg.sender == pair (or call verifyCallback) at the start of the callback.",
+        (),
+    ),
 )
 
 

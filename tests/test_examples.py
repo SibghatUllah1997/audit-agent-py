@@ -430,3 +430,11 @@ def test_sample_contract_flags_stale_signature_nonce() -> None:
     assert len(hits) == 1
     assert "ecrecover" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_unauthenticated_flash_callback() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A066"]
+    assert len(hits) == 1
+    assert "uniswapV3FlashCallback" in hits[0].line_text
+    assert hits[0].severity == "HIGH"

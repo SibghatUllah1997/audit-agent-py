@@ -78,6 +78,7 @@ Rules
 | A063 | HIGH     | EIP-712 domain typehash missing `chainId` or `verifyingContract` |
 | A064 | HIGH     | EIP-712 typed-data hash missing the `\x19\x01` prefix |
 | A065 | HIGH     | Signature nonce is read but never incremented |
+| A066 | HIGH     | Flash-loan / AMM callback without checking `msg.sender` is the pool |
 
 Install
 - Python 3.11+

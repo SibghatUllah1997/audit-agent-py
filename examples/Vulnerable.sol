@@ -709,3 +709,13 @@ contract StickyNonce {
         require(signer != address(0) && signer == owner);
     }
 }
+
+// Flash callback never checks msg.sender is the pool, so anyone can invoke it.
+contract OpenFlash {
+    uint256 public fee0;
+
+    function uniswapV3FlashCallback(uint256 fee0_, uint256, bytes calldata) external {
+        // A066
+        fee0 = fee0_;
+    }
+}

@@ -2871,6 +2871,54 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A066",
+        severity="HIGH",
+        title="Flash-loan / AMM callback without checking `msg.sender` is the pool",
+        rationale=(
+            "Uniswap, Pancake, Aave, Balancer, and ERC-3156 call the borrower back "
+            "after sending tokens. That callback is public, so anyone can invoke it "
+            "with a fake `sender` and empty borrow. If it never checks `msg.sender` "
+            "is the pair or pool (or `CallbackValidation.verifyCallback`), the body "
+            "runs against this contract's balances. Require the caller is the pool "
+            "you just borrowed from."
+        ),
+        flagged=_sol(
+            """
+            contract Flash {
+                uint256 public fee0;
+
+                function uniswapV3FlashCallback(
+                    uint256 fee0_,
+                    uint256,
+                    bytes calldata
+                ) external {
+                    fee0 = fee0_;
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Flash {
+                address public immutable pool;
+
+                constructor(address who) {
+                    require(who != address(0), "zero");
+                    pool = who;
+                }
+
+                function uniswapV3FlashCallback(
+                    uint256,
+                    uint256,
+                    bytes calldata
+                ) external {
+                    require(msg.sender == pool, "pool");
+                }
+            }
+            """
+        ),
+    ),
 )
 
 
