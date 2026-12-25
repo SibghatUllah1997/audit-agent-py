@@ -454,3 +454,11 @@ def test_sample_contract_flags_arbitrary_eth_send() -> None:
     assert len(hits) == 1
     assert "to.call{value: amount}" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_this_balance_as_received() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A069"]
+    assert len(hits) == 1
+    assert "address(this).balance" in hits[0].line_text
+    assert hits[0].severity == "HIGH"

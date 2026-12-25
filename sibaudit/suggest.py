@@ -488,6 +488,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Send ETH to msg.sender, or require the recipient is the caller (or allowlisted).",
         (),
     ),
+    (
+        "A069",
+        "Credit msg.value (or a before/after balance snapshot), not address(this).balance.",
+        (),
+    ),
 )
 
 

@@ -81,6 +81,7 @@ Rules
 | A066 | HIGH     | Flash-loan / AMM callback without checking `msg.sender` is the pool |
 | A067 | HIGH     | Flash-loan callback that does not require the initiator is this contract |
 | A068 | HIGH     | ETH `call{value:}` / `transfer` / `send` to a caller-supplied address |
+| A069 | HIGH     | `address(this).balance` used as the ETH amount just received |
 
 Install
 - Python 3.11+

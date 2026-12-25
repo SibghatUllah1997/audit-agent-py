@@ -3143,3 +3143,53 @@ contract Payout {
     }
 }
 ```
+
+## A069: `address(this).balance` used as the ETH amount just received
+
+Severity: **HIGH**
+
+A payable function that credits `address(this).balance` treats every wei already in the contract as a fresh deposit. Anyone can donate ETH first (or force-send it) and inflate the next depositor's credit. Use `msg.value`, or snapshot the balance and subtract.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    mapping(address => uint256) public credit;
+
+    function deposit() external payable {
+        credit[msg.sender] += address(this).balance;
+    }
+
+    function withdraw() external {
+        uint256 amount = credit[msg.sender];
+        credit[msg.sender] = 0;
+        (bool ok, ) = msg.sender.call{value: amount}("");
+        require(ok, "send");
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    mapping(address => uint256) public credit;
+
+    function deposit() external payable {
+        credit[msg.sender] += msg.value;
+    }
+
+    function withdraw() external {
+        uint256 amount = credit[msg.sender];
+        credit[msg.sender] = 0;
+        (bool ok, ) = msg.sender.call{value: amount}("");
+        require(ok, "send");
+    }
+}
+```

@@ -745,3 +745,20 @@ contract OpenPayout {
         require(ok);
     }
 }
+
+// Payable deposit credits the whole ETH balance, so a donation inflates it.
+contract InflatedDeposit {
+    mapping(address => uint256) public credit;
+
+    function deposit() external payable {
+        // A069
+        credit[msg.sender] += address(this).balance;
+    }
+
+    function withdraw() external {
+        uint256 amount = credit[msg.sender];
+        credit[msg.sender] = 0;
+        (bool ok, ) = msg.sender.call{value: amount}("");
+        require(ok);
+    }
+}

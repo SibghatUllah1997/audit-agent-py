@@ -194,5 +194,5 @@ Flash-loan callback authentication. Same pace: one shippable step per day, heuri
 Native ETH sends and accounting. Same pace: one shippable step per day, heuristic and dependency-free.
 
 - [x] Day 104: Add rule A068: ETH `call{value:}` / `transfer` / `send` to a caller-supplied address
-- [ ] Day 105: Add rule A069: `address(this).balance` used as the ETH amount just received
+- [x] Day 105: Add rule A069: `address(this).balance` used as the ETH amount just received
 - [ ] Day 106: Add rule A070: payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls)

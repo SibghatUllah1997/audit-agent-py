@@ -3012,6 +3012,53 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A069",
+        severity="HIGH",
+        title="`address(this).balance` used as the ETH amount just received",
+        rationale=(
+            "A payable function that credits `address(this).balance` treats every wei "
+            "already in the contract as a fresh deposit. Anyone can donate ETH first "
+            "(or force-send it) and inflate the next depositor's credit. Use `msg.value`, "
+            "or snapshot the balance and subtract."
+        ),
+        flagged=_sol(
+            """
+            contract Vault {
+                mapping(address => uint256) public credit;
+
+                function deposit() external payable {
+                    credit[msg.sender] += address(this).balance;
+                }
+
+                function withdraw() external {
+                    uint256 amount = credit[msg.sender];
+                    credit[msg.sender] = 0;
+                    (bool ok, ) = msg.sender.call{value: amount}("");
+                    require(ok, "send");
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Vault {
+                mapping(address => uint256) public credit;
+
+                function deposit() external payable {
+                    credit[msg.sender] += msg.value;
+                }
+
+                function withdraw() external {
+                    uint256 amount = credit[msg.sender];
+                    credit[msg.sender] = 0;
+                    (bool ok, ) = msg.sender.call{value: amount}("");
+                    require(ok, "send");
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

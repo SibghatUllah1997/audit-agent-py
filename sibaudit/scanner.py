@@ -6601,6 +6601,64 @@ def _detect_arbitrary_eth_send(
             )
 
 
+# --- A069: address(this).balance used as the ETH amount just received ---
+THIS_ETH_BALANCE_PATTERN = re.compile(
+    r"\b(?:address\s*\(\s*this\s*\)|this)\s*\.\s*balance\b",
+    re.IGNORECASE,
+)
+THIS_ETH_BALANCE_MESSAGE = (
+    "address(this).balance is used as the ETH amount just received; a donation "
+    "can inflate it. Credit msg.value, or the balance delta."
+)
+ETH_SEND_AMOUNT_BEFORE = re.compile(
+    r"(?:\bvalue\s*:|\.value\s*\(|\.\s*(?:transfer|send)\s*\()\s*$",
+    re.IGNORECASE,
+)
+
+
+def _is_eth_send_amount(text: str, start: int) -> bool:
+    """True if ``text[start:]`` is the amount of ``call{value:}`` / ``transfer`` / ``send``."""
+    return bool(ETH_SEND_AMOUNT_BEFORE.search(text[:start]))
+
+
+def _detect_this_balance_as_received(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # In a payable function the contract's whole balance is not "what just
+    # arrived": anyone can donate ETH first and inflate the credit. Use
+    # msg.value, or snapshot the balance and subtract. Sending the balance
+    # out (a sweep) is left alone, as are comparisons and view helpers.
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines, include_constructors=True):
+        if func.is_view_or_pure:
+            continue
+        if not _header_is_payable(func.header, func.name):
+            continue
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        reported: set[int] = set()
+        for match in THIS_ETH_BALANCE_PATTERN.finditer(source):
+            if _expr_is_subtracted(source, match.start(), match.end()):
+                continue
+            if _expr_is_relational(source, match.start(), match.end()):
+                continue
+            if _is_eth_send_amount(source, match.start()):
+                continue
+            line_no = func.start_line + source[: match.start()].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            if line_no in reported:
+                continue
+            reported.add(line_no)
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A069",
+                severity="HIGH",
+                message=THIS_ETH_BALANCE_MESSAGE,
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6670,6 +6728,7 @@ _DETECTORS = (
     _detect_unauthenticated_flash_callback,
     _detect_unchecked_flash_initiator,
     _detect_arbitrary_eth_send,
+    _detect_this_balance_as_received,
 )
 
 
@@ -6743,6 +6802,7 @@ _DETECTOR_CODE = {
     _detect_unauthenticated_flash_callback: "A066",
     _detect_unchecked_flash_initiator: "A067",
     _detect_arbitrary_eth_send: "A068",
+    _detect_this_balance_as_received: "A069",
 }
 
 
