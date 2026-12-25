@@ -139,9 +139,9 @@ contract OpenPermit {
 
 // 2300-gas stipend sends fail when the recipient does more than log an event.
 contract StipendPay {
-    function payout(address payable to) external {
+    function payout() external {
         // A022
-        to.transfer(address(this).balance);
+        msg.sender.transfer(address(this).balance);
     }
 }
 
@@ -734,5 +734,14 @@ contract HijackableFlash {
         require(msg.sender == pair);
         // A067
         borrowed = amount0;
+    }
+}
+
+// ETH is sent to a caller-supplied address, so anyone can drain the balance.
+contract OpenPayout {
+    function pay(address to, uint256 amount) external {
+        // A068
+        (bool ok, ) = to.call{value: amount}("");
+        require(ok);
     }
 }

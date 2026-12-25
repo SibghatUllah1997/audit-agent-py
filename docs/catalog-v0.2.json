@@ -15,7 +15,7 @@
       "title": "Ether `transfer`/`send` (2300-gas stipend) used instead of `call`",
       "rationale": "`address.transfer` and `address.send` forward only 2300 gas. A recipient that does more than log an event will fail, and the stipend is too small after gas-cost changes. Send value with `call` and check the success flag.",
       "flagged": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.20;\n\ncontract Wallet {\n    function pay(address payable to, uint256 amount) external {\n        to.transfer(amount);\n    }\n}\n",
-      "fixed": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.20;\n\ncontract Wallet {\n    function pay(address payable to, uint256 amount) external {\n        (bool ok, ) = to.call{value: amount}(\"\");\n        require(ok, \"pay failed\");\n    }\n}\n"
+      "fixed": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.20;\n\ncontract Wallet {\n    function pay(address payable to, uint256 amount) external {\n        require(to == msg.sender, \"self\");\n        (bool ok, ) = to.call{value: amount}(\"\");\n        require(ok, \"pay failed\");\n    }\n}\n"
     },
     {
       "code": "A023",

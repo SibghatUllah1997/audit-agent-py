@@ -6500,6 +6500,107 @@ def _detect_unchecked_flash_initiator(
         )
 
 
+# --- A068: ETH sent to a caller-supplied address ---
+ETH_VALUE_CALL_PATTERN = re.compile(
+    r"\.\s*call\s*(?:\{[^{}]*\bvalue\s*:|\s*\.\s*value\s*\()",
+    re.IGNORECASE,
+)
+ETH_STIPEND_SEND_PATTERN = re.compile(
+    r"\.\s*(?P<method>transfer|send)\s*\(",
+    re.IGNORECASE,
+)
+ETH_TYPE_WRAP = re.compile(
+    r"^(?:payable|address)\s*\(\s*(.*)\s*\)$",
+    re.IGNORECASE | re.DOTALL,
+)
+ETH_ALLOWLIST_FMT = r"(?<![A-Za-z0-9_])\w+\s*\[\s*{name}\s*\]"
+ARBITRARY_ETH_SEND_MESSAGE = (
+    'ETH is sent to "{name}", a caller-supplied address; anyone can drain this '
+    "contract's balance. Send to msg.sender, or require {name} is the caller "
+    "(or an allowlisted recipient)."
+)
+
+
+def _eth_recipient_name(receiver: str) -> str:
+    """Bare identifier an ETH send targeted, after peeling ``payable`` / ``address`` wraps."""
+    text = _unwrap_parens(receiver)
+    for _ in range(4):
+        wrapped = ETH_TYPE_WRAP.fullmatch(text)
+        if not wrapped:
+            break
+        text = _unwrap_parens(wrapped.group(1))
+    if re.fullmatch(r"[A-Za-z_]\w*", text):
+        return text
+    return ""
+
+
+def _eth_recipient_is_bound(body: str, name: str) -> bool:
+    """True if ``name`` is tied to the caller, a stored address, or an allowlist."""
+    if _bare_name_has_identity_check(body, name):
+        return True
+    return bool(re.search(ETH_ALLOWLIST_FMT.format(name=re.escape(name)), body))
+
+
+def _iter_eth_send_receivers(source: str) -> Iterator[tuple[int, str]]:
+    """Yield ``(offset, receiver_text)`` for each ETH send in ``source``."""
+    for match in ETH_VALUE_CALL_PATTERN.finditer(source):
+        yield match.start(), source[_receiver_start(source, match.start()) : match.start()]
+    for match in ETH_STIPEND_SEND_PATTERN.finditer(source):
+        close_end = _close_paren_end(source, match.end() - 1)
+        if close_end is None:
+            continue
+        args = _split_top_level_args(source[match.end() : close_end - 1])
+        if len(args) != 1:
+            continue
+        yield match.start(), source[_receiver_start(source, match.start()) : match.start()]
+
+
+def _detect_arbitrary_eth_send(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A public `to.call{value: amount}` (or `.transfer` / `.send`) where `to`
+    # is just a parameter lets anyone point the payout at themselves and drain
+    # the contract. Pull to msg.sender, bind `to` to the caller or a stored
+    # recipient, or restrict the function.
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines):
+        if func.visibility in {"internal", "private"} or func.is_view_or_pure:
+            continue
+        if any(ACCESS_MODIFIER_PATTERN.fullmatch(mod) for mod in func.modifiers):
+            continue
+        params = set(_address_param_names(_callable_params(func.header)))
+        if not params:
+            continue
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        rewritten = source.replace("_msgSender()", "msg.sender")
+        if (
+            SENDER_GUARD_PATTERN.search(rewritten) or _has_auth_check(rewritten)
+        ) and not any(
+            re.search(FROM_SENDER_CHECK_FMT.format(name=re.escape(name)), rewritten)
+            for name in params
+        ):
+            continue
+        reported: set[int] = set()
+        for offset, receiver in _iter_eth_send_receivers(source):
+            name = _eth_recipient_name(receiver)
+            if name not in params or _eth_recipient_is_bound(source, name):
+                continue
+            line_no = func.start_line + source[:offset].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            if line_no in reported:
+                continue
+            reported.add(line_no)
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A068",
+                severity="HIGH",
+                message=ARBITRARY_ETH_SEND_MESSAGE.format(name=name),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6568,6 +6669,7 @@ _DETECTORS = (
     _detect_stale_signature_nonce,
     _detect_unauthenticated_flash_callback,
     _detect_unchecked_flash_initiator,
+    _detect_arbitrary_eth_send,
 )
 
 
@@ -6640,6 +6742,7 @@ _DETECTOR_CODE = {
     _detect_stale_signature_nonce: "A065",
     _detect_unauthenticated_flash_callback: "A066",
     _detect_unchecked_flash_initiator: "A067",
+    _detect_arbitrary_eth_send: "A068",
 }
 
 

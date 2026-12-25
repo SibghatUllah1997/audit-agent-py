@@ -743,6 +743,7 @@ RULES: tuple[Rule, ...] = (
             """
             contract Wallet {
                 function pay(address payable to, uint256 amount) external {
+                    require(to == msg.sender, "self");
                     (bool ok, ) = to.call{value: amount}("");
                     require(ok, "pay failed");
                 }
@@ -2974,6 +2975,38 @@ RULES: tuple[Rule, ...] = (
                     require(msg.sender == pair, "pair");
                     require(sender == address(this), "initiator");
                     borrowed = amount0;
+                }
+            }
+            """
+        ),
+    ),
+    Rule(
+        code="A068",
+        severity="HIGH",
+        title="ETH `call{value:}` / `transfer` / `send` to a caller-supplied address",
+        rationale=(
+            "Sending ether to an address the caller passes in lets anyone drain the "
+            "contract: they call `pay(attacker)` and the balance leaves. Pull to "
+            "`msg.sender`, require `to == msg.sender` (or an allowlisted recipient), "
+            "or restrict the function. A zero-address check is not enough."
+        ),
+        flagged=_sol(
+            """
+            contract Payout {
+                function pay(address to, uint256 amount) external {
+                    (bool ok, ) = to.call{value: amount}("");
+                    require(ok, "pay");
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Payout {
+                function pay(address to, uint256 amount) external {
+                    require(to == msg.sender, "self");
+                    (bool ok, ) = to.call{value: amount}("");
+                    require(ok, "pay");
                 }
             }
             """

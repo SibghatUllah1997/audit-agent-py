@@ -483,6 +483,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Require sender == address(this) (or the account you intend to flash for).",
         (),
     ),
+    (
+        "A068",
+        "Send ETH to msg.sender, or require the recipient is the caller (or allowlisted).",
+        (),
+    ),
 )
 
 

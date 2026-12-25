@@ -809,6 +809,7 @@ pragma solidity 0.8.20;
 
 contract Wallet {
     function pay(address payable to, uint256 amount) external {
+        require(to == msg.sender, "self");
         (bool ok, ) = to.call{value: amount}("");
         require(ok, "pay failed");
     }
@@ -3104,6 +3105,41 @@ contract Flash {
         require(msg.sender == pair, "pair");
         require(sender == address(this), "initiator");
         borrowed = amount0;
+    }
+}
+```
+
+## A068: ETH `call{value:}` / `transfer` / `send` to a caller-supplied address
+
+Severity: **HIGH**
+
+Sending ether to an address the caller passes in lets anyone drain the contract: they call `pay(attacker)` and the balance leaves. Pull to `msg.sender`, require `to == msg.sender` (or an allowlisted recipient), or restrict the function. A zero-address check is not enough.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Payout {
+    function pay(address to, uint256 amount) external {
+        (bool ok, ) = to.call{value: amount}("");
+        require(ok, "pay");
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Payout {
+    function pay(address to, uint256 amount) external {
+        require(to == msg.sender, "self");
+        (bool ok, ) = to.call{value: amount}("");
+        require(ok, "pay");
     }
 }
 ```
