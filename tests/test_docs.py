@@ -767,3 +767,21 @@ def test_unchecked_flash_initiator_rule_is_documented_and_day_103_is_done() -> N
     assert "A067" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 103: Add rule A067" in roadmap
+
+
+def test_arbitrary_eth_send_rule_is_documented_and_day_104_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A068 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A068" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 104: Add rule A068" in roadmap
+
+
+def test_this_balance_as_received_rule_is_documented_and_day_105_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A069 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A069" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 105: Add rule A069" in roadmap

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-25
+- Added rule A068 to flag ETH sent with `call{value:}` / `transfer` / `send` to a caller-supplied address, so anyone can drain the contract. `msg.sender`, `require(to == msg.sender)`, an allowlist, and `onlyOwner` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Added rule A069 to flag a payable function that credits `address(this).balance` as the amount just received, so a donation can inflate the next depositor's credit. `msg.value`, a before/after snapshot, a sweep, and comparisons stay quiet. Added a sample and a fix hint.
+- Started phase 19 on the roadmap (days 104 and 105) and marked both complete.
+
 ## 2026-12-24
 - Added rule A066 to flag a Uniswap / Pancake / Aave / Balancer / ERC-3156 flash-loan or swap callback that never checks `msg.sender` is the pool, so anyone can call it and steal borrowed funds. `require(msg.sender == pair)`, `verifyCallback`, and `onlyPool` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Added rule A067 to flag a flash-loan callback that never checks the `sender` / `initiator` argument is this contract, so a third party can start the flash and hijack the callback. A pool check alone is not enough; `require(initiator == address(this))` stays quiet. Added a sample and a fix hint.
