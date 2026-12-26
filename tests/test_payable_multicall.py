@@ -257,3 +257,150 @@ contract Batcher {
 }
 """
     assert _scan(tmp_path, source) == []
+
+
+def test_novalue_modifier_is_quiet(tmp_path: Path) -> None:
+    source = """
+contract Batcher {
+    modifier noValue() {
+        require(msg.value == 0, "no value");
+        _;
+    }
+    function multicall(bytes[] calldata data) external payable noValue {
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok);
+        }
+    }
+}
+"""
+    assert _scan(tmp_path, source) == []
+
+
+def test_if_nonzero_value_returns_is_quiet(tmp_path: Path) -> None:
+    source = """
+contract Batcher {
+    function multicall(bytes[] calldata data) external payable {
+        if (msg.value != 0) return;
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok);
+        }
+    }
+}
+"""
+    assert _scan(tmp_path, source) == []
+
+
+def test_two_hop_helper_and_assembly_and_multisend(tmp_path: Path) -> None:
+    source = """
+contract Batcher {
+    function tryAggregate(bytes[] calldata data) external payable {
+        _step(data);
+    }
+    function _step(bytes[] calldata data) internal {
+        _run(data);
+    }
+    function _run(bytes[] calldata data) internal {
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok);
+        }
+    }
+    function multiSend(bytes memory transactions) public payable {
+        assembly {
+            let success := delegatecall(gas(), address(), 0, 0, 0, 0)
+            if iszero(success) { revert(0, 0) }
+        }
+        transactions;
+    }
+}
+"""
+    findings = _scan(tmp_path, source)
+    names = {f.message.split('"')[1] for f in findings}
+    assert names == {"tryAggregate", "multiSend"}
+
+
+def test_function_delegate_call_with_value_in_loop(tmp_path: Path) -> None:
+    source = """
+library Address {
+    function functionDelegateCallWithValue(address, bytes memory, uint256) internal {}
+}
+contract Batcher {
+    function batchCall(bytes[] calldata data) external payable {
+        for (uint256 i = 0; i < data.length; i++) {
+            Address.functionDelegateCallWithValue(address(this), data[i], 0);
+        }
+    }
+}
+"""
+    findings = _scan(tmp_path, source)
+    assert len(findings) == 1
+    assert '"batchCall"' in findings[0].message
+
+
+def test_only_owner_still_flags(tmp_path: Path) -> None:
+    source = """
+contract Batcher {
+    address public owner;
+    modifier onlyOwner() {
+        require(msg.sender == owner);
+        _;
+    }
+    function multicall(bytes[] calldata data) external payable onlyOwner {
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok);
+        }
+    }
+}
+"""
+    findings = _scan(tmp_path, source)
+    assert len(findings) == 1
+    assert '"multicall"' in findings[0].message
+
+
+def test_using_msg_value_is_not_a_zero_guard(tmp_path: Path) -> None:
+    source = """
+contract Batcher {
+    mapping(address => uint256) public credit;
+    function multicall(bytes[] calldata data) external payable {
+        if (msg.value != 0) {
+            credit[msg.sender] += msg.value;
+        }
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok);
+        }
+    }
+}
+"""
+    findings = _scan(tmp_path, source)
+    assert len(findings) == 1
+
+
+def test_constructor_is_quiet(tmp_path: Path) -> None:
+    source = """
+contract Batcher {
+    constructor(bytes[] memory data) payable {
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok);
+        }
+    }
+}
+"""
+    assert _scan(tmp_path, source) == []
+
+
+def test_explain_and_list_rules_include_a070() -> None:
+    from sibaudit.rules import format_explain, format_rule_list, get_rule
+
+    rule = get_rule("A070")
+    assert rule is not None
+    text = format_explain(rule)
+    assert text.startswith("A070 (HIGH):")
+    assert "msg.value" in text
+    assert "function multicall" in text
+    assert "address(this).call" in text
+    assert "A070  HIGH" in format_rule_list()

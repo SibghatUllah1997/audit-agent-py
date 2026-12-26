@@ -195,4 +195,12 @@ Native ETH sends and accounting. Same pace: one shippable step per day, heuristi
 
 - [x] Day 104: Add rule A068: ETH `call{value:}` / `transfer` / `send` to a caller-supplied address
 - [x] Day 105: Add rule A069: `address(this).balance` used as the ETH amount just received
-- [ ] Day 106: Add rule A070: payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls)
+- [x] Day 106: Add rule A070: payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls)
+- [ ] Day 107: Add rule A071: `call{value: msg.value}` made more than once in one function (the same payment is forwarded twice)
+
+# Phase 20
+
+Token receiver callbacks. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [ ] Day 108: Add rule A072: ERC-1155 `_mint` / `safeTransferFrom` to an arbitrary receiver instead of checking `onERC1155Received`
+- [ ] Day 109: Add rule A073: ERC-721 / ERC-1155 receiver callback that does not require the operator is this contract

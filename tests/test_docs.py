@@ -785,3 +785,12 @@ def test_this_balance_as_received_rule_is_documented_and_day_105_is_done() -> No
     assert "A069" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 105: Add rule A069" in roadmap
+
+
+def test_payable_multicall_rule_is_documented_and_day_106_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A070 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A070" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 106: Add rule A070" in roadmap

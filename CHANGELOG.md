@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-26
+- Added rule A070 to flag a payable `multicall` that `delegatecall`s each subcall, so `msg.value` is shared and a batched deposit can be credited twice. Non-payable multicalls, `require(msg.value == 0)`, and `.call` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 106 complete on the roadmap and sketched days 107 to 109.
+
 ## 2026-12-25
 - Added rule A068 to flag ETH sent with `call{value:}` / `transfer` / `send` to a caller-supplied address, so anyone can drain the contract. `msg.sender`, `require(to == msg.sender)`, an allowlist, and `onlyOwner` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Added rule A069 to flag a payable function that credits `address(this).balance` as the amount just received, so a donation can inflate the next depositor's credit. `msg.value`, a before/after snapshot, a sweep, and comparisons stay quiet. Added a sample and a fix hint.

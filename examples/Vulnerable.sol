@@ -762,3 +762,14 @@ contract InflatedDeposit {
         require(ok);
     }
 }
+
+// Payable multicall delegatecalls each subcall, so msg.value is shared.
+contract PayableMulticall {
+    function multicall(bytes[] calldata data) external payable {
+        for (uint256 i = 0; i < data.length; i++) {
+            // A070
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok);
+        }
+    }
+}
