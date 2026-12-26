@@ -82,6 +82,7 @@ Rules
 | A067 | HIGH     | Flash-loan callback that does not require the initiator is this contract |
 | A068 | HIGH     | ETH `call{value:}` / `transfer` / `send` to a caller-supplied address |
 | A069 | HIGH     | `address(this).balance` used as the ETH amount just received |
+| A070 | HIGH     | Payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls) |
 
 Install
 - Python 3.11+

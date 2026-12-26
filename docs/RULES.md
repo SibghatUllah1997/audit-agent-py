@@ -3193,3 +3193,41 @@ contract Vault {
     }
 }
 ```
+
+## A070: Payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls)
+
+Severity: **HIGH**
+
+A payable function that `delegatecall`s each item of a batch leaves `msg.value` unchanged for every subcall. Batching `deposit()` twice with 1 ETH then credits 2 ETH. Drop `payable`, `require(msg.value == 0)` before the loop, or use `call` (which does not keep the original `msg.value`).
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Batcher {
+    function multicall(bytes[] calldata data) external payable {
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok, "call");
+        }
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Batcher {
+    function multicall(bytes[] calldata data) external {
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).call(data[i]);
+            require(ok, "call");
+        }
+    }
+}
+```

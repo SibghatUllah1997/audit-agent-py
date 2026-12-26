@@ -6659,6 +6659,173 @@ def _detect_this_balance_as_received(
             )
 
 
+# --- A070: payable multicall that delegatecalls (msg.value is shared) ---
+DELEGATECALL_USE_PATTERN = re.compile(
+    r"(?:"
+    r"\.\s*delegatecall\s*(?:\{[^{}]*\})?\s*\("
+    r"|\bfunctionDelegateCall(?:WithValue)?\b"
+    r"|\bdelegatecall\s*\("
+    r")",
+    re.IGNORECASE,
+)
+IDENT_CALL_PATTERN = re.compile(
+    r"\b([A-Za-z_]\w*)\s*(?:\{[^{}]*\})?\s*\("
+)
+MSG_VALUE_REQUIRE_ZERO_PATTERN = re.compile(
+    r"require\s*\(\s*(?:msg\.value\s*(?:==|<=)\s*0|0\s*==\s*msg\.value)\b",
+    re.IGNORECASE,
+)
+MSG_VALUE_IF_ABORT_PATTERN = re.compile(
+    r"if\s*\(\s*(?:msg\.value\s*(?:!=|>)\s*0|0\s*!=\s*msg\.value)\s*\)\s*"
+    r"(?:\{[^{}]*\b(?:revert|return)\b|\b(?:revert|return)\b)",
+    re.IGNORECASE,
+)
+_MULTICALL_NAMES = frozenset(
+    {
+        "multicall",
+        "multicallwithgas",
+        "multicallwithnodecheck",
+        "multicallwithgasprotection",
+        "aggregate",
+        "aggregate3",
+        "aggregate3value",
+        "tryaggregate",
+        "tryblockandaggregate",
+        "batch",
+        "batchcall",
+        "batchexecute",
+        "executebatch",
+        "runbatch",
+        "forwardbatch",
+        "multisend",
+        "multidelegatecall",
+        "multicallunchecked",
+    }
+)
+PAYABLE_MULTICALL_MESSAGE = (
+    'Payable "{name}" delegatecalls in a batch, so msg.value is shared across '
+    "every subcall. Drop payable, or require msg.value == 0 before the loop."
+)
+
+
+def _is_batch_name(name: str) -> bool:
+    """True for OpenZeppelin / Multicall3 / Gnosis-style batch entry points."""
+    folded = name.replace("_", "").lower()
+    if folded in _MULTICALL_NAMES:
+        return True
+    return "multicall" in folded or folded.startswith("multisend")
+
+
+def _rejects_msg_value(text: str) -> bool:
+    """True if ``text`` requires ``msg.value`` to be 0, or aborts when it is not."""
+    if MSG_VALUE_REQUIRE_ZERO_PATTERN.search(text):
+        return True
+    return bool(MSG_VALUE_IF_ABORT_PATTERN.search(text))
+
+
+def _has_delegatecall_use(text: str) -> bool:
+    return bool(DELEGATECALL_USE_PATTERN.search(text))
+
+
+def _loop_contains_delegatecall(source: str) -> bool:
+    """True if a ``for`` / ``while`` body in ``source`` makes a delegatecall."""
+    for start, _kind, _inner in _iter_loop_headers(source):
+        body_span = _loop_body(source, start)
+        if body_span is None:
+            continue
+        if _has_delegatecall_use(body_span[1]):
+            return True
+    return False
+
+
+def _functions_by_name(functions: list[_FunctionInfo]) -> dict[str, list[_FunctionInfo]]:
+    by_name: dict[str, list[_FunctionInfo]] = {}
+    for func in functions:
+        by_name.setdefault(func.name, []).append(func)
+    return by_name
+
+
+def _function_code(code_lines: list[str], func: _FunctionInfo) -> str:
+    return "\n".join(code_lines[func.start_line - 1 : func.end_line])
+
+
+def _reachable_code(
+    func: _FunctionInfo,
+    code_lines: list[str],
+    by_name: dict[str, list[_FunctionInfo]],
+    *,
+    depth: int = 2,
+) -> str:
+    """This function's source plus same-file callees a couple of hops away."""
+    parts = [_function_code(code_lines, func)]
+    seen = {id(func)}
+    frontier = list(IDENT_CALL_PATTERN.findall(parts[0]))
+    hop = 0
+    while frontier and hop < depth:
+        hop += 1
+        nxt: list[str] = []
+        for name in frontier:
+            for helper in by_name.get(name, ()):
+                if id(helper) in seen:
+                    continue
+                seen.add(id(helper))
+                helper_src = _function_code(code_lines, helper)
+                parts.append(helper_src)
+                nxt.extend(IDENT_CALL_PATTERN.findall(helper_src))
+        frontier = nxt
+    return "\n".join(parts)
+
+
+def _detect_payable_multicall_delegatecall(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # A payable multicall that delegatecalls each subcall leaves msg.value
+    # unchanged, so batching deposit() twice credits twice the ETH sent.
+    # Drop payable, require msg.value == 0, or use call instead of delegatecall.
+    # A single payable proxy delegatecall (no batch) is left alone.
+    code_lines = _code_only_lines(lines)
+    functions = [
+        func
+        for func in _iter_functions(lines)
+        if func.name not in {"constructor", "receive", "fallback"}
+    ]
+    by_name = _functions_by_name(functions)
+    modifiers_by_name = {mod.name: mod for mod in _iter_modifiers(lines)}
+    for func in functions:
+        if func.visibility in {"internal", "private"} or func.is_view_or_pure:
+            continue
+        if not _header_is_payable(func.header, func.name):
+            continue
+        if ignore_next_lines and func.start_line in ignore_next_lines:
+            continue
+        own = _function_code(code_lines, func)
+        if _rejects_msg_value(own):
+            continue
+        guarded = False
+        for mod in func.modifiers:
+            info = modifiers_by_name.get(mod)
+            if info is None:
+                continue
+            if _rejects_msg_value(_function_code(code_lines, info)):
+                guarded = True
+                break
+        if guarded:
+            continue
+        combined = _reachable_code(func, code_lines, by_name)
+        if not _has_delegatecall_use(combined):
+            continue
+        if not (_is_batch_name(func.name) or _loop_contains_delegatecall(combined)):
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=func.start_line,
+            code="A070",
+            severity="HIGH",
+            message=PAYABLE_MULTICALL_MESSAGE.format(name=func.name),
+            line_text=lines[func.start_line - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6729,6 +6896,7 @@ _DETECTORS = (
     _detect_unchecked_flash_initiator,
     _detect_arbitrary_eth_send,
     _detect_this_balance_as_received,
+    _detect_payable_multicall_delegatecall,
 )
 
 
@@ -6803,6 +6971,7 @@ _DETECTOR_CODE = {
     _detect_unchecked_flash_initiator: "A067",
     _detect_arbitrary_eth_send: "A068",
     _detect_this_balance_as_received: "A069",
+    _detect_payable_multicall_delegatecall: "A070",
 }
 
 

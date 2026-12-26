@@ -493,6 +493,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Credit msg.value (or a before/after balance snapshot), not address(this).balance.",
         (),
     ),
+    (
+        "A070",
+        "Drop payable on the multicall, or require msg.value == 0 before the delegatecall loop.",
+        (),
+    ),
 )
 
 
