@@ -813,3 +813,17 @@ contract Unsafe1155 {
         balances[id][to] += amount;
     }
 }
+
+// A receiver hook that credits a deposit without checking the operator.
+contract OpenReceiver {
+    mapping(address => uint256) public credit;
+
+    function onERC721Received(address, address, uint256, bytes calldata)
+        external
+        returns (bytes4)
+    {
+        // A073
+        credit[msg.sender] += 1;
+        return this.onERC721Received.selector;
+    }
+}

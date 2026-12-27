@@ -7338,6 +7338,85 @@ def _detect_unsafe_erc1155_transfer(
                     )
 
 
+# --- A073: token receiver callback that does not require operator is this ---
+RECEIVER_CALLBACK_NAMES = frozenset(
+    {
+        "onerc721received",
+        "onerc1155received",
+        "onerc1155batchreceived",
+    }
+)
+UNCHECKED_RECEIVER_CALLBACK_MESSAGE = (
+    'Token receiver callback "{name}" never requires that the operator is this '
+    "contract, so anyone can transfer a token in and run the hook. Require "
+    "operator == address(this), or that msg.sender is the token."
+)
+
+
+def _is_token_receiver_callback(func: _FunctionInfo) -> bool:
+    if func.name.lower() not in RECEIVER_CALLBACK_NAMES:
+        return False
+    if func.is_view_or_pure:
+        return False
+    return func.visibility not in {"internal", "private"}
+
+
+def _source_has_side_effect(source: str) -> bool:
+    """True if ``source`` writes storage or makes an external call."""
+    for line in source.splitlines():
+        if _looks_like_state_write(line):
+            return True
+        if EXTERNAL_INTERACTION_PATTERN.search(line):
+            return True
+    return False
+
+
+def _callback_checks_operator(source: str, operator: str | None) -> bool:
+    """True if the callback binds ``operator`` or authenticates ``msg.sender``."""
+    header, _, body = source.partition("{")
+    if ACCESS_MODIFIER_PATTERN.search(header):
+        return True
+    if CALLBACK_POOL_CHECK.search(header) or CALLBACK_POOL_CHECK.search(body):
+        return True
+    if operator and _bare_name_has_identity_check(source, operator):
+        return True
+    return _has_auth_check(body)
+
+
+def _detect_unchecked_receiver_callback(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # onERC721Received / onERC1155Received run when a token is transferred in.
+    # If the hook credits a deposit or calls out, anyone can safeTransferFrom
+    # a junk token and hijack it. Require operator == address(this) (this
+    # contract pulled the token) or that msg.sender is the expected token.
+    # A callback that only returns the magic selector is left alone.
+    code_lines = _code_only_lines(lines)
+    functions = list(_iter_functions(lines))
+    by_name = _functions_by_name(functions)
+    for func in functions:
+        if not _is_token_receiver_callback(func):
+            continue
+        if ignore_next_lines and func.start_line in ignore_next_lines:
+            continue
+        source = _function_code(code_lines, func)
+        combined = _reachable_code(func, code_lines, by_name)
+        if not _source_has_side_effect(combined):
+            continue
+        addrs = _address_param_names(_callable_params(func.header))
+        operator = addrs[0] if addrs else None
+        if _callback_checks_operator(source, operator):
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=func.start_line,
+            code="A073",
+            severity="HIGH",
+            message=UNCHECKED_RECEIVER_CALLBACK_MESSAGE.format(name=func.name),
+            line_text=lines[func.start_line - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -7411,6 +7490,7 @@ _DETECTORS = (
     _detect_payable_multicall_delegatecall,
     _detect_double_msg_value_forward,
     _detect_unsafe_erc1155_transfer,
+    _detect_unchecked_receiver_callback,
 )
 
 
@@ -7488,6 +7568,7 @@ _DETECTOR_CODE = {
     _detect_payable_multicall_delegatecall: "A070",
     _detect_double_msg_value_forward: "A071",
     _detect_unsafe_erc1155_transfer: "A072",
+    _detect_unchecked_receiver_callback: "A073",
 }
 
 

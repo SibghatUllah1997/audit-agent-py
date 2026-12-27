@@ -85,6 +85,7 @@ Rules
 | A070 | HIGH     | Payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls) |
 | A071 | HIGH     | `call{value: msg.value}` made more than once in one function |
 | A072 | HIGH     | ERC-1155 `_mint` / `_mintBatch` without `onERC1155Received` |
+| A073 | HIGH     | ERC-721 / ERC-1155 receiver callback without an operator check |
 
 Install
 - Python 3.11+

@@ -508,6 +508,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Call _doSafeTransferAcceptanceCheck after _mint, or use safeTransferFrom.",
         (),
     ),
+    (
+        "A073",
+        "Require operator == address(this), or that msg.sender is the expected token.",
+        (),
+    ),
 )
 
 

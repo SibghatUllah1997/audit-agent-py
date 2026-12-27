@@ -3197,6 +3197,52 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A073",
+        severity="HIGH",
+        title="ERC-721 / ERC-1155 receiver callback without an operator check",
+        rationale=(
+            "`onERC721Received` and `onERC1155Received` run for every safe transfer "
+            "into this contract. If the hook credits a deposit or calls out, anyone "
+            "can `safeTransferFrom` a token in and hijack that logic. Require "
+            "`operator == address(this)` (this contract pulled the token) or that "
+            "`msg.sender` is the expected token. A callback that only returns the "
+            "magic selector stays quiet."
+        ),
+        flagged=_sol(
+            """
+            contract Vault {
+                mapping(address => uint256) public credit;
+
+                function onERC721Received(address, address, uint256, bytes calldata)
+                    external
+                    returns (bytes4)
+                {
+                    credit[msg.sender] += 1;
+                    return this.onERC721Received.selector;
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Vault {
+                mapping(address => uint256) public credit;
+
+                function onERC721Received(
+                    address operator,
+                    address,
+                    uint256,
+                    bytes calldata
+                ) external returns (bytes4) {
+                    require(operator == address(this), "operator");
+                    credit[msg.sender] += 1;
+                    return this.onERC721Received.selector;
+                }
+            }
+            """
+        ),
+    ),
 )
 
 
