@@ -6918,15 +6918,15 @@ def _plain_statement_end(source: str, index: int) -> int:
 
 def _try_body_brace(source: str, index: int) -> int:
     """Opening brace of a ``try`` body, skipping ``call{value: ...}`` option braces."""
-    cursor = index
+    seek = index
     while True:
-        brace = source.find("{", cursor)
+        brace = source.find("{", seek)
         if brace == -1:
             return -1
         before = source[:brace].rstrip()
         if not re.search(r"\b(?:call|delegatecall|staticcall)$", before):
             return brace
-        cursor = _balanced_end(source, brace, "{", "}")
+        seek = _balanced_end(source, brace, "{", "}")
 
 
 class _ScopeParser:

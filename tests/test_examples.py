@@ -470,3 +470,11 @@ def test_sample_contract_flags_payable_multicall() -> None:
     assert len(hits) == 1
     assert "function multicall" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_double_msg_value_forward() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A071"]
+    assert len(hits) == 1
+    assert "rewards.call{value: msg.value}" in hits[0].line_text
+    assert hits[0].severity == "HIGH"

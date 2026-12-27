@@ -794,3 +794,12 @@ def test_payable_multicall_rule_is_documented_and_day_106_is_done() -> None:
     assert "A070" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 106: Add rule A070" in roadmap
+
+
+def test_double_msg_value_rule_is_documented_and_day_107_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A071 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A071" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 107: Add rule A071" in roadmap

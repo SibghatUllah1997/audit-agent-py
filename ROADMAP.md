@@ -196,7 +196,7 @@ Native ETH sends and accounting. Same pace: one shippable step per day, heuristi
 - [x] Day 104: Add rule A068: ETH `call{value:}` / `transfer` / `send` to a caller-supplied address
 - [x] Day 105: Add rule A069: `address(this).balance` used as the ETH amount just received
 - [x] Day 106: Add rule A070: payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls)
-- [ ] Day 107: Add rule A071: `call{value: msg.value}` made more than once in one function (the same payment is forwarded twice)
+- [x] Day 107: Add rule A071: `call{value: msg.value}` made more than once in one function (the same payment is forwarded twice)
 
 # Phase 20
 
