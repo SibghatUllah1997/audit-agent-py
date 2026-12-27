@@ -84,6 +84,7 @@ Rules
 | A069 | HIGH     | `address(this).balance` used as the ETH amount just received |
 | A070 | HIGH     | Payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls) |
 | A071 | HIGH     | `call{value: msg.value}` made more than once in one function |
+| A072 | HIGH     | ERC-1155 `_mint` / `_mintBatch` without `onERC1155Received` |
 
 Install
 - Python 3.11+

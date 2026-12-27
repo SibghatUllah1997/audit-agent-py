@@ -787,3 +787,29 @@ contract DoubleForward {
         require(okR);
     }
 }
+
+// ERC-1155 _mint skips onERC1155Received, so a contract receiver can be stuck.
+contract Unsafe1155 {
+    mapping(uint256 => mapping(address => uint256)) public balances;
+
+    function balanceOfBatch(address[] calldata accounts, uint256[] calldata ids)
+        external
+        view
+        returns (uint256[] memory)
+    {
+        uint256[] memory out = new uint256[](accounts.length);
+        for (uint256 i = 0; i < accounts.length; i++) {
+            out[i] = balances[ids[i]][accounts[i]];
+        }
+        return out;
+    }
+
+    function mint(address to, uint256 id, uint256 amount) external {
+        // A072
+        _mint(to, id, amount, "");
+    }
+
+    function _mint(address to, uint256 id, uint256 amount, bytes memory) internal {
+        balances[id][to] += amount;
+    }
+}

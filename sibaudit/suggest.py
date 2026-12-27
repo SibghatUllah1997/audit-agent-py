@@ -503,6 +503,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Forward msg.value only once per function, or split it into per-recipient amounts.",
         (),
     ),
+    (
+        "A072",
+        "Call _doSafeTransferAcceptanceCheck after _mint, or use safeTransferFrom.",
+        (),
+    ),
 )
 
 

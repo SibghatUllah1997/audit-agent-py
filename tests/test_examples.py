@@ -478,3 +478,11 @@ def test_sample_contract_flags_double_msg_value_forward() -> None:
     assert len(hits) == 1
     assert "rewards.call{value: msg.value}" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_unsafe_erc1155_mint() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A072"]
+    assert len(hits) == 1
+    assert "_mint(to, id, amount, \"\")" in hits[0].line_text
+    assert hits[0].severity == "HIGH"

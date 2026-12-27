@@ -3288,3 +3288,51 @@ contract Splitter {
     }
 }
 ```
+
+## A072: ERC-1155 `_mint` / `_mintBatch` without `onERC1155Received`
+
+Severity: **HIGH**
+
+OpenZeppelin ERC-1155 `_mint` and `_mintBatch` credit the token without calling `onERC1155Received` on a contract receiver. If that contract cannot transfer the token back out, the balance is stuck. Call `_doSafeTransferAcceptanceCheck` after the mint, or use `safeTransferFrom`. This check only runs on contracts that already look like ERC-1155, so an ERC-20 or ERC-721 `_mint` stays quiet.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract MultiToken {
+    function balanceOfBatch(address[] calldata, uint256[] calldata)
+        external
+        view
+        returns (uint256[] memory);
+
+    function mint(address to, uint256 id, uint256 amount) external {
+        _mint(to, id, amount, "");
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract MultiToken {
+    address public immutable owner = msg.sender;
+
+    function balanceOfBatch(address[] calldata, uint256[] calldata)
+        external
+        view
+        returns (uint256[] memory);
+
+    function mint(address to, uint256 id, uint256 amount) external {
+        require(msg.sender == owner, "owner");
+        _mint(to, id, amount, "");
+        _doSafeTransferAcceptanceCheck(
+            msg.sender, address(0), to, id, amount, ""
+        );
+    }
+}
+```

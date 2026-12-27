@@ -7242,6 +7242,102 @@ def _detect_double_msg_value_forward(
             line_text=lines[line_no - 1].rstrip(),
         )
 
+
+# --- A072: ERC-1155 _mint / _mintBatch without onERC1155Received ---
+_UNSAFE_ERC1155_MINT = re.compile(r"(?<![\w])_mint\s*\(")
+_UNSAFE_ERC1155_MINT_BATCH = re.compile(r"(?<![\w])_mintBatch\s*\(")
+_UNSAFE_ERC1155_TRANSFER = re.compile(r"(?<![\w])transferFrom\s*\(")
+THIS_RECEIVER = re.compile(r"^address\s*\(\s*this\s*\)$", re.IGNORECASE)
+ERC1155_ACCEPTANCE = re.compile(
+    r"\b(?:_doSafeTransferAcceptanceCheck|_doSafeBatchTransferAcceptanceCheck|"
+    r"onERC1155Received|onERC1155BatchReceived)\s*\(",
+    re.IGNORECASE,
+)
+UNSAFE_ERC1155_MESSAGE = (
+    "ERC-1155 {kind} sends to an arbitrary receiver without onERC1155Received; "
+    "a contract that cannot handle the token will never recover it. Call "
+    "_doSafeTransferAcceptanceCheck after the mint, or use safeTransferFrom."
+)
+
+
+def _erc1155_markers() -> tuple[str, ...]:
+    return (
+        "balanceOfBatch",
+        "safeBatchTransferFrom",
+        "IERC1155",
+        "ERC1155",
+        "onERC1155Received",
+        "onERC1155BatchReceived",
+        "IERC1155Receiver",
+    )
+
+
+def _contract_looks_like_erc1155(lines: list[str], info: _ContractInfo) -> bool:
+    """True when this contract, not the rest of the file, looks like ERC-1155."""
+    if any("1155" in base for base in info.bases):
+        return True
+    text = "\n".join(_code_only_lines(lines[info.start_line - 1 : info.end_line]))
+    return any(marker in text for marker in _erc1155_markers())
+
+
+def _first_call_arg(source: str, match: re.Match[str]) -> str:
+    args = _extract_paren_args(source, match.end() - 1)
+    if not args:
+        return ""
+    parts = _split_top_level_args(args)
+    return parts[0] if parts else ""
+
+
+def _detect_unsafe_erc1155_transfer(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # OpenZeppelin ERC-1155 `_mint` / `_mintBatch` do not call
+    # onERC1155Received. A contract receiver that cannot transfer the token
+    # out is stuck. An acceptance check in the same function (or a helper),
+    # minting to address(this), and safeTransferFrom stay quiet. ERC-20 /
+    # ERC-721 `_mint` in a neighbouring contract is left alone.
+    code_lines = _code_only_lines(lines)
+    functions = list(_iter_functions(lines))
+    by_name = _functions_by_name(functions)
+    for info in _iter_contracts(lines):
+        if info.kind != "contract" or not _contract_looks_like_erc1155(lines, info):
+            continue
+        for func in functions:
+            if not (info.start_line <= func.start_line <= info.end_line):
+                continue
+            source = _function_code(code_lines, func)
+            combined = _reachable_code(func, code_lines, by_name)
+            if ERC1155_ACCEPTANCE.search(combined):
+                continue
+            for pattern, kind in (
+                (_UNSAFE_ERC1155_MINT_BATCH, "_mintBatch()"),
+                (_UNSAFE_ERC1155_MINT, "_mint()"),
+                (_UNSAFE_ERC1155_TRANSFER, "transferFrom()"),
+            ):
+                for match in pattern.finditer(source):
+                    if _preceded_by_function(source, match.start()):
+                        continue
+                    if kind == "_mint()":
+                        args = _extract_paren_args(source, match.end() - 1)
+                        parts = _split_top_level_args(args or "")
+                        if len(parts) < 3:
+                            continue
+                    first = _first_call_arg(source, match)
+                    if first and THIS_RECEIVER.fullmatch(_unwrap_parens(first)):
+                        continue
+                    line_no = func.start_line + source[: match.start()].count("\n")
+                    if ignore_next_lines and line_no in ignore_next_lines:
+                        continue
+                    yield Finding(
+                        file_path=file_path,
+                        line_number=line_no,
+                        code="A072",
+                        severity="HIGH",
+                        message=UNSAFE_ERC1155_MESSAGE.format(kind=kind),
+                        line_text=lines[line_no - 1].rstrip(),
+                    )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -7314,6 +7410,7 @@ _DETECTORS = (
     _detect_this_balance_as_received,
     _detect_payable_multicall_delegatecall,
     _detect_double_msg_value_forward,
+    _detect_unsafe_erc1155_transfer,
 )
 
 
@@ -7390,6 +7487,7 @@ _DETECTOR_CODE = {
     _detect_this_balance_as_received: "A069",
     _detect_payable_multicall_delegatecall: "A070",
     _detect_double_msg_value_forward: "A071",
+    _detect_unsafe_erc1155_transfer: "A072",
 }
 
 
