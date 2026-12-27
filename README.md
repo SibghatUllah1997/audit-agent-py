@@ -83,6 +83,7 @@ Rules
 | A068 | HIGH     | ETH `call{value:}` / `transfer` / `send` to a caller-supplied address |
 | A069 | HIGH     | `address(this).balance` used as the ETH amount just received |
 | A070 | HIGH     | Payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls) |
+| A071 | HIGH     | `call{value: msg.value}` made more than once in one function |
 
 Install
 - Python 3.11+

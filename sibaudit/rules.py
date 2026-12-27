@@ -3094,6 +3094,62 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A071",
+        severity="HIGH",
+        title="`call{value: msg.value}` made more than once in one function",
+        rationale=(
+            "Forwarding `msg.value` does not reduce it, so a function that sends "
+            "`call{value: msg.value}` (or `transfer` / `send` of `msg.value`) twice can "
+            "pay out the same ETH twice if the contract holds enough balance. Sends in "
+            "opposite arms of an `if` / `else`, or in a branch that returns before the "
+            "next send, stay quiet. Forward `msg.value` once, or split it into "
+            "per-recipient amounts."
+        ),
+        flagged=_sol(
+            """
+            contract Splitter {
+                address payable public treasury;
+                address payable public rewards;
+
+                constructor(address payable treasury_, address payable rewards_) {
+                    require(treasury_ != address(0) && rewards_ != address(0), "zero");
+                    treasury = treasury_;
+                    rewards = rewards_;
+                }
+
+                function forwardBoth() external payable {
+                    (bool okT, ) = treasury.call{value: msg.value}("");
+                    require(okT, "treasury");
+                    (bool okR, ) = rewards.call{value: msg.value}("");
+                    require(okR, "rewards");
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Splitter {
+                address payable public treasury;
+                address payable public rewards;
+
+                constructor(address payable treasury_, address payable rewards_) {
+                    require(treasury_ != address(0) && rewards_ != address(0), "zero");
+                    treasury = treasury_;
+                    rewards = rewards_;
+                }
+
+                function forwardBoth() external payable {
+                    uint256 half = msg.value >> 1;
+                    (bool okT, ) = treasury.call{value: half}("");
+                    require(okT, "treasury");
+                    (bool okR, ) = rewards.call{value: msg.value - half}("");
+                    require(okR, "rewards");
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

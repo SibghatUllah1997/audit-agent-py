@@ -5,7 +5,7 @@ import time
 import tomllib
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .cache import CachedFinding, ScanCache, content_hash
@@ -6826,6 +6826,422 @@ def _detect_payable_multicall_delegatecall(
         )
 
 
+# --- A071: call{value: msg.value} forwarded more than once in one function ---
+_MSG_VALUE_AMOUNT = r"(?:uint(?:256)?\s*\(\s*)?msg\s*\.\s*value\s*\)?"
+MSG_VALUE_FORWARD_PATTERN = re.compile(
+    r"(?:"
+    r"\.\s*call\s*\{[^{}]*?\bvalue\s*:\s*" + _MSG_VALUE_AMOUNT + r"\s*[,}]"
+    r"|\.\s*call\s*\.\s*value\s*\(\s*" + _MSG_VALUE_AMOUNT + r"\s*\)"
+    r"|\.\s*(?:transfer|send)\s*\(\s*" + _MSG_VALUE_AMOUNT + r"\s*\)"
+    r"|\bsendValue\s*\(\s*[^,;{}]+,\s*" + _MSG_VALUE_AMOUNT + r"\s*\)"
+    r")"
+)
+_CONTROL_WORD_PATTERN = re.compile(r"\b(if|else|for|while|do|try|catch)\b")
+_EXIT_STMT_PATTERN = re.compile(r"(?:return|revert)\b")
+_WS = " \t\r\n"
+DOUBLE_MSG_VALUE_MESSAGE = (
+    '"{name}" forwards msg.value {count} times, so the same payment can be sent '
+    "more than once. Forward msg.value once, or split it into per-recipient amounts."
+)
+
+
+@dataclass
+class _Scope:
+    """A brace block or a brace-less branch body, with where it sits in control flow."""
+
+    kind: str  # "if", "loop", "try", "catch", "block"
+    start: int
+    end: int
+    parent: _Scope | None
+    owner: int = -1  # if-chain id for "if", try id for "try" / "catch"
+    arm: int = -1  # which arm of the if chain (0 = then, 1 = first else, ...)
+
+
+@dataclass
+class _IfChain:
+    """An ``if`` with its ``else if`` / ``else`` arms."""
+
+    start: int
+    end: int = -1
+    has_else: bool = False
+    arms: list[_Scope] = field(default_factory=list)
+    all_arms_exit: bool = False
+
+
+def _skip_ws(source: str, index: int) -> int:
+    while index < len(source) and source[index] in _WS:
+        index += 1
+    return index
+
+
+def _word_at(source: str, index: int, word: str) -> bool:
+    if not source.startswith(word, index):
+        return False
+    end = index + len(word)
+    if end < len(source) and (source[end].isalnum() or source[end] == "_"):
+        return False
+    return True
+
+
+def _balanced_end(source: str, index: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    while index < len(source):
+        if source[index] == open_ch:
+            depth += 1
+        elif source[index] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    return len(source)
+
+
+def _plain_statement_end(source: str, index: int) -> int:
+    """End of a statement that starts at ``index`` and is not a control statement."""
+    paren = 0
+    while index < len(source):
+        ch = source[index]
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren -= 1
+        elif ch == "{":
+            index = _balanced_end(source, index, "{", "}")
+            continue
+        elif ch == ";" and paren <= 0:
+            return index + 1
+        elif ch == "}" and paren <= 0:
+            return index
+        index += 1
+    return len(source)
+
+
+def _try_body_brace(source: str, index: int) -> int:
+    """Opening brace of a ``try`` body, skipping ``call{value: ...}`` option braces."""
+    seek = index
+    while True:
+        brace = source.find("{", seek)
+        if brace == -1:
+            return -1
+        before = source[:brace].rstrip()
+        if not re.search(r"\b(?:call|delegatecall|staticcall)$", before):
+            return brace
+        seek = _balanced_end(source, brace, "{", "}")
+
+
+class _ScopeParser:
+    def __init__(self, source: str) -> None:
+        self.source = source
+        self.scopes: list[_Scope] = []
+        self.chains: list[_IfChain] = []
+        self.stack: list[_Scope] = []
+
+    def parent(self) -> _Scope | None:
+        return self.stack[-1] if self.stack else None
+
+    def parse_range(self, start: int, stop: int) -> None:
+        index = start
+        while index < stop:
+            index = _skip_ws(self.source, index)
+            if index >= stop:
+                break
+            if self.source[index] in "};":
+                index += 1
+                continue
+            nxt = self.parse_statement(index)
+            index = nxt if nxt > index else index + 1
+
+    def parse_body(self, index: int, scope: _Scope) -> int:
+        """Parse a branch body at ``index`` into ``scope``; return the body end."""
+        source = self.source
+        index = _skip_ws(source, index)
+        scope.start = index
+        self.scopes.append(scope)
+        self.stack.append(scope)
+        if index < len(source) and source[index] == "{":
+            close = _balanced_end(source, index, "{", "}")
+            self.parse_range(index + 1, close - 1)
+            scope.end = close
+        else:
+            scope.end = self.parse_statement(index) if index < len(source) else index
+        self.stack.pop()
+        return scope.end
+
+    def parse_if(self, index: int, chain: _IfChain | None, arm: int) -> int:
+        source = self.source
+        index = _skip_ws(source, index + 2)
+        if index < len(source) and source[index] == "(":
+            index = _balanced_end(source, index, "(", ")")
+        if chain is None:
+            chain = _IfChain(start=index)
+            self.chains.append(chain)
+        chain_id = self.chains.index(chain)
+        scope = _Scope("if", index, index, self.parent(), chain_id, arm)
+        chain.arms.append(scope)
+        end = self.parse_body(index, scope)
+        after = _skip_ws(source, end)
+        if _word_at(source, after, "else"):
+            rest = _skip_ws(source, after + 4)
+            if _word_at(source, rest, "if"):
+                end = self.parse_if(rest, chain, arm + 1)
+            else:
+                chain.has_else = True
+                else_scope = _Scope("if", rest, rest, self.parent(), chain_id, arm + 1)
+                chain.arms.append(else_scope)
+                end = self.parse_body(rest, else_scope)
+        if arm == 0:
+            chain.end = end
+        return end
+
+    def parse_statement(self, index: int) -> int:
+        source = self.source
+        index = _skip_ws(source, index)
+        if index >= len(source):
+            return index
+        word = _CONTROL_WORD_PATTERN.match(source, index)
+        kind = word.group(1) if word else ""
+        if kind == "if":
+            return self.parse_if(index, None, 0)
+        if kind in {"for", "while"}:
+            head = _skip_ws(source, index + len(kind))
+            if head < len(source) and source[head] == "(":
+                head = _balanced_end(source, head, "(", ")")
+            return self.parse_body(head, _Scope("loop", head, head, self.parent()))
+        if kind == "do":
+            scope = _Scope("loop", index, index, self.parent())
+            end = self.parse_body(index + 2, scope)
+            tail = _skip_ws(source, end)
+            if _word_at(source, tail, "while"):
+                tail = _skip_ws(source, tail + 5)
+                if tail < len(source) and source[tail] == "(":
+                    tail = _balanced_end(source, tail, "(", ")")
+                tail = _skip_ws(source, tail)
+                if tail < len(source) and source[tail] == ";":
+                    tail += 1
+            scope.end = tail
+            return tail
+        if kind == "try":
+            brace = _try_body_brace(source, index)
+            if brace == -1:
+                return len(source)
+            try_id = len(self.scopes) + 1
+            # Start at the ``try`` keyword so a call in the try expression
+            # (``try a.call{value: msg.value}("")``) belongs to the try arm.
+            scope = _Scope("try", index, brace, self.parent(), try_id)
+            end = self.parse_body(brace, scope)
+            scope.start = index
+            while True:
+                nxt = _skip_ws(source, end)
+                if not _word_at(source, nxt, "catch"):
+                    break
+                body = _skip_ws(source, nxt + 5)
+                if body < len(source) and source[body] not in "{(":
+                    while body < len(source) and (source[body].isalnum() or source[body] == "_"):
+                        body += 1
+                    body = _skip_ws(source, body)
+                if body < len(source) and source[body] == "(":
+                    body = _skip_balanced_safe(source, body)
+                catch_scope = _Scope("catch", body, body, self.parent(), try_id)
+                end = self.parse_body(body, catch_scope)
+            return end
+        if source[index] == "{":
+            return self.parse_body(index, _Scope("block", index, index, self.parent()))
+        return _plain_statement_end(source, index)
+
+
+def _skip_balanced_safe(source: str, index: int) -> int:
+    return _balanced_end(source, index, "(", ")")
+
+
+def _scope_chain(scope: _Scope | None) -> list[_Scope]:
+    out: list[_Scope] = []
+    while scope is not None:
+        out.append(scope)
+        scope = scope.parent
+    return out
+
+
+def _innermost_scope(scopes: list[_Scope], pos: int) -> _Scope | None:
+    best: _Scope | None = None
+    for scope in scopes:
+        if scope.start <= pos < scope.end and (best is None or scope.start >= best.start):
+            best = scope
+    return best
+
+
+def _direct_children(scopes: list[_Scope], scope: _Scope) -> list[_Scope]:
+    return [child for child in scopes if child.parent is scope]
+
+
+def _body_always_exits(
+    source: str, scope: _Scope, scopes: list[_Scope], chains: list[_IfChain], depth: int = 0
+) -> bool:
+    """True if control never leaves ``scope`` other than by return / revert."""
+    if depth > 20:
+        return False
+    start = scope.start
+    if start < len(source) and source[start] == "{":
+        start += 1
+    end = scope.end
+    while end > start and source[end - 1] in _WS + "}":
+        end -= 1
+    if end <= start:
+        return False
+    children = _direct_children(scopes, scope)
+    # find the last statement: a child control structure or a plain statement
+    last_child = max(children, key=lambda c: c.end, default=None)
+    tail_after_child = -1
+    if last_child is not None:
+        tail_after_child = _skip_ws(source, last_child.end)
+        if tail_after_child < len(source) and source[tail_after_child] == ";":
+            tail_after_child = _skip_ws(source, tail_after_child + 1)
+    if last_child is not None and tail_after_child >= end:
+        if last_child.kind == "block":
+            return _body_always_exits(source, last_child, scopes, chains, depth + 1)
+        if last_child.kind == "if":
+            return chains[last_child.owner].all_arms_exit
+        return False
+    # plain last statement: does it start with return / revert?
+    prev = start
+    for idx in range(start, end):
+        if source[idx] in ";}":
+            if any(c.start <= idx < c.end for c in children):
+                continue
+            if idx < end - 1 or source[idx] == "}":
+                prev = max(prev, idx + 1)
+    tail = source[prev:end].strip()
+    if _EXIT_STMT_PATTERN.match(tail):
+        return True
+    # brace-less body that is itself a return, e.g. ``if (x) return;``
+    return bool(_EXIT_STMT_PATTERN.match(source[start:end].strip())) and not children
+
+
+def _resolve_exits(
+    source: str, scopes: list[_Scope], chains: list[_IfChain]
+) -> dict[int, bool]:
+    for chain in chains:
+        if chain.end == -1:
+            chain.end = max((arm.end for arm in chain.arms), default=chain.start)
+    order = sorted(range(len(chains)), key=lambda i: chains[i].end - chains[i].start)
+    exits: dict[int, bool] = {}
+    for scope in sorted(scopes, key=lambda s: s.end - s.start):
+        if scope.kind == "if":
+            exits[id(scope)] = _body_always_exits(source, scope, scopes, chains)
+    arm_exits = exits
+    for i in order:
+        chain = chains[i]
+        if not chain.has_else:
+            chain.all_arms_exit = False
+            continue
+        chain.all_arms_exit = all(exits.get(id(arm), False) for arm in chain.arms)
+    return arm_exits
+
+
+def _sends_are_exclusive(
+    a: int,
+    b: int,
+    source: str,
+    scopes: list[_Scope],
+    chains: list[_IfChain],
+    arm_exit: dict[int, bool],
+) -> bool:
+    """True if the forwards at ``a`` and ``b`` cannot both happen in one call."""
+    chain_a = _scope_chain(_innermost_scope(scopes, a))
+    chain_b = _scope_chain(_innermost_scope(scopes, b))
+    ids_a = {id(s) for s in chain_a}
+    ids_b = {id(s) for s in chain_b}
+    # Different arms of one if / else if / else chain never both run. Compare the
+    # outermost arm of that chain on each side, so an if nested inside an arm
+    # still counts as part of that arm.
+    arms_a: dict[int, int] = {}
+    arms_b: dict[int, int] = {}
+    for x in reversed(chain_a):
+        if x.kind == "if":
+            arms_a.setdefault(x.owner, x.arm)
+    for y in reversed(chain_b):
+        if y.kind == "if":
+            arms_b.setdefault(y.owner, y.arm)
+    for owner, arm in arms_a.items():
+        if owner in arms_b and arms_b[owner] != arm:
+            return True
+    for x in chain_a:
+        for y in chain_b:
+            if x is y:
+                continue
+            if {x.kind, y.kind} == {"try", "catch"} and x.owner == y.owner:
+                return True
+    # A send inside an arm that always returns / reverts cannot be followed by a
+    # send placed after the whole if statement.
+    for x in chain_a:
+        if x.kind == "if" and id(x) not in ids_b:
+            if arm_exit.get(id(x)) and chains[x.owner].end <= b:
+                return True
+    for y in chain_b:
+        if y.kind == "if" and id(y) not in ids_a:
+            if arm_exit.get(id(y)) and chains[y.owner].end <= a:
+                return True
+    lo, hi = min(a, b), max(a, b)
+    for match in re.finditer(r"\b(?:return|revert)\b", source[lo:hi]):
+        pos = lo + match.start()
+        holder = _scope_chain(_innermost_scope(scopes, pos))
+        conditional = False
+        for scope in holder:
+            if id(scope) in ids_a and id(scope) in ids_b:
+                break
+            if scope.kind != "block":
+                conditional = True
+                break
+        semi = source.find(";", pos)
+        if not conditional and semi != -1 and semi < hi:
+            return True
+    return False
+
+
+def _detect_double_msg_value_forward(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # msg.value stays the same after it is forwarded. A function that sends
+    # call{value: msg.value} (or transfer / send of msg.value) twice can pay
+    # the same ETH out twice when the contract holds enough balance.
+    code_lines = _code_only_lines(lines)
+    for func in _iter_functions(lines, include_constructors=True):
+        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        sites = [m.start() for m in MSG_VALUE_FORWARD_PATTERN.finditer(source)]
+        if len(sites) < 2:
+            continue
+        parser = _ScopeParser(source)
+        # The slice can start mid-line ("contract C { function f..."), so look for
+        # the body brace after this function's own parameter list.
+        name_at = source.find(func.name)
+        params_at = source.find("(", name_at if name_at != -1 else 0)
+        body = (
+            source.find("{", _balanced_end(source, params_at, "(", ")"))
+            if params_at != -1
+            else source.find("{")
+        )
+        parser.parse_range(body + 1 if body != -1 else 0, len(source))
+        scopes, chains = parser.scopes, parser.chains
+        arm_exit = _resolve_exits(source, scopes, chains)
+        pairs = [
+            (a, b)
+            for i, a in enumerate(sites)
+            for b in sites[i + 1 :]
+            if not _sends_are_exclusive(a, b, source, scopes, chains, arm_exit)
+        ]
+        if not pairs:
+            continue
+        line_no = func.start_line + source[: pairs[0][1]].count("\n")
+        if ignore_next_lines and line_no in ignore_next_lines:
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A071",
+            severity="HIGH",
+            message=DOUBLE_MSG_VALUE_MESSAGE.format(name=func.name, count=len(sites)),
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -6897,6 +7313,7 @@ _DETECTORS = (
     _detect_arbitrary_eth_send,
     _detect_this_balance_as_received,
     _detect_payable_multicall_delegatecall,
+    _detect_double_msg_value_forward,
 )
 
 
@@ -6972,6 +7389,7 @@ _DETECTOR_CODE = {
     _detect_arbitrary_eth_send: "A068",
     _detect_this_balance_as_received: "A069",
     _detect_payable_multicall_delegatecall: "A070",
+    _detect_double_msg_value_forward: "A071",
 }
 
 

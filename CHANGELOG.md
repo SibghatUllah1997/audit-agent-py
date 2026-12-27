@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-27
+- Added rule A071 to flag a function that forwards `msg.value` more than once with `call{value: msg.value}`, `transfer` or `send`, so the same ETH can be paid out twice. Sends in opposite `if` / `else` arms, in a branch that returns before the next send, and split amounts stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
+- Marked day 107 complete on the roadmap.
+
 ## 2026-12-26
 - Added rule A070 to flag a payable `multicall` that `delegatecall`s each subcall, so `msg.value` is shared and a batched deposit can be credited twice. Non-payable multicalls, `require(msg.value == 0)`, and `.call` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Marked day 106 complete on the roadmap and sketched days 107 to 109.

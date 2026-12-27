@@ -773,3 +773,17 @@ contract PayableMulticall {
         }
     }
 }
+
+// Forwarding msg.value twice pays the same ETH out twice if the contract holds it.
+contract DoubleForward {
+    address payable public treasury;
+    address payable public rewards;
+
+    function forwardBoth() external payable {
+        (bool okT, ) = treasury.call{value: msg.value}("");
+        require(okT);
+        // A071
+        (bool okR, ) = rewards.call{value: msg.value}("");
+        require(okR);
+    }
+}

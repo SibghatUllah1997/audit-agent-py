@@ -498,6 +498,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Drop payable on the multicall, or require msg.value == 0 before the delegatecall loop.",
         (),
     ),
+    (
+        "A071",
+        "Forward msg.value only once per function, or split it into per-recipient amounts.",
+        (),
+    ),
 )
 
 
