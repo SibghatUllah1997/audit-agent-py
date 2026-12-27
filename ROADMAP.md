@@ -202,5 +202,5 @@ Native ETH sends and accounting. Same pace: one shippable step per day, heuristi
 
 Token receiver callbacks. Same pace: one shippable step per day, heuristic and dependency-free.
 
-- [ ] Day 108: Add rule A072: ERC-1155 `_mint` / `safeTransferFrom` to an arbitrary receiver instead of checking `onERC1155Received`
-- [ ] Day 109: Add rule A073: ERC-721 / ERC-1155 receiver callback that does not require the operator is this contract
+- [x] Day 108: Add rule A072: ERC-1155 `_mint` / `safeTransferFrom` to an arbitrary receiver instead of checking `onERC1155Received`
+- [x] Day 109: Add rule A073: ERC-721 / ERC-1155 receiver callback that does not require the operator is this contract

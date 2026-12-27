@@ -3,6 +3,9 @@
 ## 2026-12-27
 - Added rule A071 to flag a function that forwards `msg.value` more than once with `call{value: msg.value}`, `transfer` or `send`, so the same ETH can be paid out twice. Sends in opposite `if` / `else` arms, in a branch that returns before the next send, and split amounts stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Marked day 107 complete on the roadmap.
+- Added rule A072 to flag ERC-1155 `_mint` / `_mintBatch` (and a non-safe `transferFrom`) without `onERC1155Received`, so a contract receiver can be stuck with the token. An acceptance check, minting to `address(this)`, `safeTransferFrom`, and ERC-20 / ERC-721 `_mint` stay quiet. Added a sample and a fix hint.
+- Added rule A073 to flag `onERC721Received` / `onERC1155Received` that write state or call out without requiring `operator == address(this)` (or that `msg.sender` is the token), so anyone can transfer a token in and hijack the hook. A callback that only returns the magic selector stays quiet. Added a sample and a fix hint.
+- Started phase 20 on the roadmap (days 108 and 109) and marked both complete.
 
 ## 2026-12-26
 - Added rule A070 to flag a payable `multicall` that `delegatecall`s each subcall, so `msg.value` is shared and a batched deposit can be credited twice. Non-payable multicalls, `require(msg.value == 0)`, and `.call` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.

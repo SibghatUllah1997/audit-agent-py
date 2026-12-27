@@ -803,3 +803,21 @@ def test_double_msg_value_rule_is_documented_and_day_107_is_done() -> None:
     assert "A071" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 107: Add rule A071" in roadmap
+
+
+def test_unsafe_erc1155_rule_is_documented_and_day_108_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A072 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A072" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 108: Add rule A072" in roadmap
+
+
+def test_unchecked_receiver_callback_rule_is_documented_and_day_109_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A073 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A073" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 109: Add rule A073" in roadmap
