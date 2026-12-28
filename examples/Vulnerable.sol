@@ -827,3 +827,20 @@ contract OpenReceiver {
         return this.onERC721Received.selector;
     }
 }
+
+// A replay guard keyed by the signature bytes; the malleable twin gets a new key.
+contract SignatureKeyedReplay {
+    mapping(bytes => bool) public usedSignatures;
+
+    function claim(
+        bytes32 digest,
+        uint8 v,
+        bytes32 r,
+        bytes32 s,
+        bytes calldata signature
+    ) external returns (address) {
+        // A074
+        usedSignatures[signature] = true;
+        return ecrecover(digest, v, r, s);
+    }
+}

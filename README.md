@@ -86,6 +86,7 @@ Rules
 | A071 | HIGH     | `call{value: msg.value}` made more than once in one function |
 | A072 | HIGH     | ERC-1155 `_mint` / `_mintBatch` without `onERC1155Received` |
 | A073 | HIGH     | ERC-721 / ERC-1155 receiver callback without an operator check |
+| A074 | MEDIUM   | Replay guard keyed by the signature bytes without a low-`s` check |
 
 Install
 - Python 3.11+

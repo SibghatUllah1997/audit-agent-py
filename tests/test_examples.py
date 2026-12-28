@@ -494,3 +494,11 @@ def test_sample_contract_flags_unchecked_receiver_callback() -> None:
     assert len(hits) == 1
     assert "function onERC721Received" in hits[0].line_text
     assert hits[0].severity == "HIGH"
+
+
+def test_sample_contract_flags_signature_keyed_replay_guard() -> None:
+    findings = scan_paths([str(EXAMPLES)])
+    hits = [f for f in findings if f.code == "A074"]
+    assert len(hits) == 1
+    assert "usedSignatures[signature] = true;" in hits[0].line_text
+    assert hits[0].severity == "MEDIUM"
