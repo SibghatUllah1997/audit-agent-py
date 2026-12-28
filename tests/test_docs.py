@@ -821,3 +821,12 @@ def test_unchecked_receiver_callback_rule_is_documented_and_day_109_is_done() ->
     assert "A073" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 109: Add rule A073" in roadmap
+
+
+def test_signature_malleability_rule_is_documented_and_day_110_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A074 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A074" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 110: Add rule A074" in roadmap
