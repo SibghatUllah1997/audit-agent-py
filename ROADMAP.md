@@ -204,3 +204,12 @@ Token receiver callbacks. Same pace: one shippable step per day, heuristic and d
 
 - [x] Day 108: Add rule A072: ERC-1155 `_mint` / `safeTransferFrom` to an arbitrary receiver instead of checking `onERC1155Received`
 - [x] Day 109: Add rule A073: ERC-721 / ERC-1155 receiver callback that does not require the operator is this contract
+
+# Phase 21
+
+Signature malleability and token hooks. Same pace: one shippable step per day, heuristic and dependency-free.
+
+- [x] Day 110: Add rule A074: replay guard keyed by the signature bytes, with no check that `s` is in the lower half of the curve
+- [ ] Day 111: Add rule A075: ERC-777 `tokensReceived` hook that does not check `msg.sender` is the token
+- [ ] Day 112: Add rule A076: strict `==` against `token.balanceOf(address(this))` or `address(this).balance` that a donation can break
+- [ ] Day 113: Add rule A077: low-level call that copies all returndata with no size cap (returndata bomb)

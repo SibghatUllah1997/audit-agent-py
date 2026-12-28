@@ -7417,6 +7417,127 @@ def _detect_unchecked_receiver_callback(
         )
 
 
+# --- A074: replay guard keyed by the signature bytes, no low-s check ---
+SIGNATURE_BYTES_PARAM_PATTERN = re.compile(
+    r"\bbytes\s+(?:(?:memory|calldata)\s+)?(?P<name>[A-Za-z_]\w*)"
+)
+# Half of the secp256k1 curve order, the usual upper bound for s.
+LOW_S_GUARD_PATTERN = re.compile(
+    r"5d576e7357a4501ddfe92f46681b20a0"
+    r"|7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0"
+    r"|secp256k1"
+    r"|half_?\w*order"
+    r"|malleab"
+    r"|\bECDSA\s*\."
+    r"|\b(?:uint256\s*\(\s*)?_?s\s*\)?\s*(?:<=|<)\s*"
+    r"|\b(?:uint256\s*\(\s*)?_?s\s*\)?\s*(?:>=|>)\s*\w*(?:HALF|Half|half)",
+    re.IGNORECASE,
+)
+PACKED_RSV_KEY_PATTERN = re.compile(
+    r"keccak256\s*\(\s*abi\.encodePacked\s*\((?P<args>[^()]*)\)\s*\)",
+    re.IGNORECASE,
+)
+SIGNATURE_MALLEABILITY_MESSAGE = (
+    'Replay guard in "{name}" is keyed by the signature bytes, and s is never '
+    "checked against the lower half of the curve. The twin signature (n - s) "
+    "passes ecrecover too and gets a fresh key, so it can be replayed. Reject "
+    "high s, or key the guard by the signer and nonce or by the digest."
+)
+
+
+def _bytes_signature_params(header: str) -> list[str]:
+    params = _callable_params(header)
+    names = []
+    for match in SIGNATURE_BYTES_PARAM_PATTERN.finditer(params):
+        name = match.group("name")
+        if "sig" in name.lower():
+            names.append(name)
+    return names
+
+
+def _keyed_by_signature_bytes(source: str, sig_names: list[str]) -> int | None:
+    """Offset of a mapping access keyed by the raw signature bytes, if any."""
+    for name in sig_names:
+        escaped = re.escape(name)
+        direct = re.compile(
+            r"\[\s*(?:keccak256\s*\(\s*(?:abi\.encode(?:Packed)?\s*\(\s*)?)?"
+            + escaped
+            + r"\s*\)*\s*\]"
+        )
+        match = direct.search(source)
+        if match:
+            return match.start()
+        # bytes32 key = keccak256(sig); ... used[key]
+        alias = re.compile(
+            r"\b(?P<alias>[A-Za-z_]\w*)\s*=\s*keccak256\s*\(\s*"
+            r"(?:abi\.encode(?:Packed)?\s*\(\s*)?" + escaped + r"\s*\)*\s*;"
+        )
+        for found in alias.finditer(source):
+            use = re.search(
+                r"\[\s*" + re.escape(found.group("alias")) + r"\s*\]",
+                source[found.end() :],
+            )
+            if use:
+                return found.start()
+    for found in PACKED_RSV_KEY_PATTERN.finditer(source):
+        args = {a.strip() for a in found.group("args").split(",")}
+        if not any(re.fullmatch(r"_?s\w*", a) for a in args):
+            continue
+        before = source[: found.start()].rstrip()
+        after = source[found.end() :].lstrip()
+        if before.endswith("[") and after.startswith("]"):
+            return found.start()
+        assigned = re.search(r"\b([A-Za-z_]\w*)\s*=\s*$", before)
+        if assigned and re.search(
+            r"\[\s*" + re.escape(assigned.group(1)) + r"\s*\]", source[found.end() :]
+        ):
+            return found.start()
+    return None
+
+
+def _detect_signature_malleability(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # ecrecover accepts both s and n - s. When the contract remembers used
+    # signatures by hashing the signature bytes (or r, s, v), the twin
+    # signature hashes to a new key and can be replayed. Reject s above
+    # n / 2, or key the guard by the signer and nonce or by the digest.
+    # A guard keyed by the digest, and a function that bounds s, stay quiet.
+    code_lines = _code_only_lines(lines)
+    functions = list(_iter_functions(lines, include_constructors=True))
+    by_name = _functions_by_name(functions)
+    for func in functions:
+        source = _function_code(code_lines, func)
+        sig_names = _bytes_signature_params(func.header)
+        offset = _keyed_by_signature_bytes(source, sig_names)
+        if offset is None:
+            continue
+        combined = _reachable_code(func, code_lines, by_name)
+        callers = [
+            _function_code(code_lines, other)
+            for other in functions
+            if other is not func and _calls_function(_function_code(code_lines, other), func.name)
+        ]
+        evidence = "\n".join([combined, *callers])
+        if not ECRECOVER_PATTERN.search(evidence):
+            continue
+        if LOW_S_GUARD_PATTERN.search(evidence):
+            continue
+        line_no = func.start_line + source[:offset].count("\n")
+        if ignore_next_lines and (
+            line_no in ignore_next_lines or func.start_line in ignore_next_lines
+        ):
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A074",
+            severity="MEDIUM",
+            message=SIGNATURE_MALLEABILITY_MESSAGE.format(name=func.name),
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -7491,6 +7612,7 @@ _DETECTORS = (
     _detect_double_msg_value_forward,
     _detect_unsafe_erc1155_transfer,
     _detect_unchecked_receiver_callback,
+    _detect_signature_malleability,
 )
 
 
@@ -7569,6 +7691,7 @@ _DETECTOR_CODE = {
     _detect_double_msg_value_forward: "A071",
     _detect_unsafe_erc1155_transfer: "A072",
     _detect_unchecked_receiver_callback: "A073",
+    _detect_signature_malleability: "A074",
 }
 
 

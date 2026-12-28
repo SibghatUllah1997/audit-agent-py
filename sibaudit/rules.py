@@ -3243,6 +3243,66 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A074",
+        severity="MEDIUM",
+        title="Replay guard keyed by the signature bytes without a low-`s` check",
+        rationale=(
+            "`ecrecover` accepts both `s` and `n - s`, so every signature has a twin "
+            "that recovers the same signer. If the contract records used signatures by "
+            "hashing the signature bytes (or `r`, `s`, `v`), the twin hashes to a new "
+            "key and can be replayed. Reject `s` above `n / 2`, or key the guard by "
+            "the signer and nonce or by the signed digest. A guard keyed by the digest, "
+            "and a function that bounds `s`, stay quiet."
+        ),
+        flagged=_sol(
+            """
+            contract Claim {
+                mapping(bytes32 => bool) public used;
+                address public immutable issuer;
+
+                constructor(address who) {
+                    require(who != address(0), "zero");
+                    issuer = who;
+                }
+
+                function claim(
+                    bytes32 digest,
+                    uint8 v,
+                    bytes32 r,
+                    bytes32 s,
+                    bytes calldata signature
+                ) external {
+                    bytes32 key = keccak256(signature);
+                    require(!used[key], "used");
+                    used[key] = true;
+                    address signer = ecrecover(digest, v, r, s);
+                    require(signer != address(0) && signer == issuer, "bad sig");
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Claim {
+                mapping(bytes32 => bool) public used;
+                address public immutable issuer;
+
+                constructor(address who) {
+                    require(who != address(0), "zero");
+                    issuer = who;
+                }
+
+                function claim(bytes32 digest, uint8 v, bytes32 r, bytes32 s) external {
+                    require(!used[digest], "used");
+                    used[digest] = true;
+                    address signer = ecrecover(digest, v, r, s);
+                    require(signer != address(0) && signer == issuer, "bad sig");
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

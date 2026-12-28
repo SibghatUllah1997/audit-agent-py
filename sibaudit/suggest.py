@@ -513,6 +513,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Require operator == address(this), or that msg.sender is the expected token.",
         (),
     ),
+    (
+        "A074",
+        "Reject s above n / 2, or key the replay guard by the signer and nonce or the digest.",
+        (),
+    ),
 )
 
 
