@@ -844,3 +844,20 @@ contract SignatureKeyedReplay {
         return ecrecover(digest, v, r, s);
     }
 }
+
+// ERC-777 tokensReceived credits a deposit without checking msg.sender is the token.
+contract Open777Vault {
+    uint256 public deposited;
+
+    function tokensReceived(
+        address,
+        address,
+        address,
+        uint256 amount,
+        bytes calldata,
+        bytes calldata
+    ) external {
+        // A075
+        deposited += amount;
+    }
+}

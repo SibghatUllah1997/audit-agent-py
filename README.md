@@ -87,6 +87,7 @@ Rules
 | A072 | HIGH     | ERC-1155 `_mint` / `_mintBatch` without `onERC1155Received` |
 | A073 | HIGH     | ERC-721 / ERC-1155 receiver callback without an operator check |
 | A074 | MEDIUM   | Replay guard keyed by the signature bytes without a low-`s` check |
+| A075 | HIGH     | ERC-777 `tokensReceived` without checking `msg.sender` is the token |
 
 Install
 - Python 3.11+

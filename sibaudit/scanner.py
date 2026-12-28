@@ -7538,6 +7538,81 @@ def _detect_signature_malleability(
         )
 
 
+# --- A075: ERC-777 tokensReceived without checking msg.sender is the token ---
+TOKENS_RECEIVED_NAME = "tokensreceived"
+TOKEN_SENDER_INDEX = re.compile(
+    r"\[[^\]]*\bmsg\.sender\b[^\]]*\]"
+    r"|\bis(?:Token|TrustedToken)\s*\(\s*msg\.sender",
+    re.IGNORECASE,
+)
+UNCHECKED_TOKENS_RECEIVED_MESSAGE = (
+    'ERC-777 hook "{name}" never requires that msg.sender is the token, so a '
+    "fake token can credit a deposit. Require msg.sender == token, or an "
+    "onlyToken modifier."
+)
+
+
+def _is_tokens_received(func: _FunctionInfo) -> bool:
+    if func.name.lower() != TOKENS_RECEIVED_NAME:
+        return False
+    if func.is_view_or_pure:
+        return False
+    return func.visibility not in {"internal", "private"}
+
+
+def _tokens_received_checks_token(source: str) -> bool:
+    """True if the hook authenticates msg.sender as the expected token."""
+    header, _, body = source.partition("{")
+    if ACCESS_MODIFIER_PATTERN.search(header):
+        return True
+    if CALLBACK_POOL_CHECK.search(header) or CALLBACK_POOL_CHECK.search(body):
+        return True
+    if TOKEN_SENDER_INDEX.search(header) or TOKEN_SENDER_INDEX.search(body):
+        return True
+    return _has_auth_check(body)
+
+
+def _detect_unchecked_tokens_received(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # ERC-777 calls tokensReceived on the recipient. Anyone can deploy a fake
+    # token and invoke that hook, so a deposit credited here without
+    # require(msg.sender == token) can be faked. An operator check is not
+    # enough: the fake token chooses the operator. A hook that only returns
+    # is left alone.
+    code_lines = _code_only_lines(lines)
+    functions = list(_iter_functions(lines))
+    by_name = _functions_by_name(functions)
+    # Overloads share the name; the header looks like a call, so skip them
+    # when walking helpers or an empty hook would inherit a sibling's writes.
+    helpers = {
+        name: funcs
+        for name, funcs in by_name.items()
+        if name.lower() != TOKENS_RECEIVED_NAME
+    }
+    for func in functions:
+        if not _is_tokens_received(func):
+            continue
+        if ignore_next_lines and func.start_line in ignore_next_lines:
+            continue
+        source = _function_code(code_lines, func)
+        combined = _reachable_code(func, code_lines, helpers)
+        if not _source_has_side_effect(combined):
+            continue
+        if _tokens_received_checks_token(source):
+            continue
+        if _tokens_received_checks_token(combined):
+            continue
+        yield Finding(
+            file_path=file_path,
+            line_number=func.start_line,
+            code="A075",
+            severity="HIGH",
+            message=UNCHECKED_TOKENS_RECEIVED_MESSAGE.format(name=func.name),
+            line_text=lines[func.start_line - 1].rstrip(),
+        )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -7613,6 +7688,7 @@ _DETECTORS = (
     _detect_unsafe_erc1155_transfer,
     _detect_unchecked_receiver_callback,
     _detect_signature_malleability,
+    _detect_unchecked_tokens_received,
 )
 
 
@@ -7692,6 +7768,7 @@ _DETECTOR_CODE = {
     _detect_unsafe_erc1155_transfer: "A072",
     _detect_unchecked_receiver_callback: "A073",
     _detect_signature_malleability: "A074",
+    _detect_unchecked_tokens_received: "A075",
 }
 
 

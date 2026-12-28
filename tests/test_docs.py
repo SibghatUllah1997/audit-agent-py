@@ -830,3 +830,12 @@ def test_signature_malleability_rule_is_documented_and_day_110_is_done() -> None
     assert "A074" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 110: Add rule A074" in roadmap
+
+
+def test_unchecked_tokens_received_rule_is_documented_and_day_111_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A075 | HIGH" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A075" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 111: Add rule A075" in roadmap

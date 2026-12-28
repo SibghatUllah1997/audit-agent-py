@@ -518,6 +518,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Reject s above n / 2, or key the replay guard by the signer and nonce or the digest.",
         (),
     ),
+    (
+        "A075",
+        "Require msg.sender == token (or an onlyToken modifier).",
+        (),
+    ),
 )
 
 

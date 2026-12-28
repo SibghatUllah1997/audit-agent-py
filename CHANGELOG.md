@@ -3,6 +3,7 @@
 ## 2026-12-28
 - Added rule A074 to flag a replay guard keyed by the signature bytes (`usedSignatures[sig]`, `used[keccak256(signature)]`, or a key packed from `r`, `s`, `v`) when the function recovers with `ecrecover` and never bounds `s`. `ecrecover` also accepts `n - s`, so the twin signature gets a fresh key and can be replayed. A guard keyed by the digest, a check that `s` is at most `n / 2`, comments, strings and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Started phase 21 on the roadmap (days 110 to 113) and marked day 110 complete.
+- Added rule A075 to flag ERC-777 `tokensReceived` that writes state or calls out without requiring `msg.sender` is the token, so a fake token can credit a deposit. `require(msg.sender == token)`, `onlyToken`, and a hook that only returns stay quiet. Added a sample and a fix hint. Marked day 111 complete.
 
 ## 2026-12-27
 - Added rule A071 to flag a function that forwards `msg.value` more than once with `call{value: msg.value}`, `transfer` or `send`, so the same ETH can be paid out twice. Sends in opposite `if` / `else` arms, in a branch that returns before the next send, and split amounts stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.

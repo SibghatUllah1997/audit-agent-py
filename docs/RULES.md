@@ -3444,3 +3444,60 @@ contract Claim {
     }
 }
 ```
+
+## A075: ERC-777 `tokensReceived` without checking `msg.sender` is the token
+
+Severity: **HIGH**
+
+ERC-777 calls `tokensReceived` on the recipient after a send. The hook is public, so a fake token can invoke it and credit a deposit. Require `msg.sender == token` (or an `onlyToken` modifier). Checking the operator is not enough: the fake token chooses that address. A hook that only returns stays quiet.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    uint256 public deposited;
+
+    function tokensReceived(
+        address,
+        address,
+        address,
+        uint256 amount,
+        bytes calldata,
+        bytes calldata
+    ) external {
+        deposited += amount;
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Vault {
+    address public immutable token;
+    uint256 public deposited;
+
+    constructor(address token_) {
+        require(token_ != address(0), "zero");
+        token = token_;
+    }
+
+    function tokensReceived(
+        address,
+        address,
+        address,
+        uint256 amount,
+        bytes calldata,
+        bytes calldata
+    ) external {
+        require(msg.sender == token, "token");
+        deposited += amount;
+    }
+}
+```
