@@ -523,6 +523,11 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Require msg.sender == token (or an onlyToken modifier).",
         (),
     ),
+    (
+        "A076",
+        "Compare tracked accounting, or use >= / <= so a donation cannot break it.",
+        (),
+    ),
 )
 
 

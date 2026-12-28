@@ -861,3 +861,15 @@ contract Open777Vault {
         deposited += amount;
     }
 }
+
+// A sale that closes on an exact balance; one donated wei keeps it open for good.
+contract ExactGoalSale {
+    uint256 public constant GOAL = 100 ether;
+    bool public closed;
+
+    function close() external {
+        // A076
+        require(address(this).balance == GOAL, "goal");
+        closed = true;
+    }
+}

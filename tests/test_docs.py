@@ -839,3 +839,12 @@ def test_unchecked_tokens_received_rule_is_documented_and_day_111_is_done() -> N
     assert "A075" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 111: Add rule A075" in roadmap
+
+
+def test_strict_balance_rule_is_documented_and_day_112_is_done() -> None:
+    text = README.read_text(encoding="utf-8")
+    assert "| A076 | MEDIUM" in text
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "A076" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert "- [x] Day 112: Add rule A076" in roadmap

@@ -88,6 +88,7 @@ Rules
 | A073 | HIGH     | ERC-721 / ERC-1155 receiver callback without an operator check |
 | A074 | MEDIUM   | Replay guard keyed by the signature bytes without a low-`s` check |
 | A075 | HIGH     | ERC-777 `tokensReceived` without checking `msg.sender` is the token |
+| A076 | MEDIUM   | Strict `==` against the contract's own balance |
 
 Install
 - Python 3.11+

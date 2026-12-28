@@ -7613,6 +7613,167 @@ def _detect_unchecked_tokens_received(
         )
 
 
+# --- A076: strict equality against this contract's own balance ---
+OWN_BALANCE_PATTERN = re.compile(
+    r"\baddress\s*\(\s*this\s*\)\s*\.\s*balance\b"
+    r"|\bbalanceOf\s*\(\s*address\s*\(\s*this\s*\)\s*(?:,[^()]*)?\)"
+)
+STRICT_EQUALITY_PATTERN = re.compile(r"[=!]=")
+BALANCE_ASSIGN_PATTERN = re.compile(
+    r"(?<![\w.])(?P<name>[A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)?=(?![=>])(?P<value>[^;]*);"
+)
+INT_CAST_PATTERN = re.compile(r"\bu?int\d*\s*\(")
+ZERO_OPERAND_PATTERN = re.compile(r"[()\s]*(?:u?int\d*\s*\(\s*)?0[()\s]*")
+SNAPSHOT_NAME_PATTERN = re.compile(r"\b\w*(?:before|prev|prior|snapshot)\w*", re.IGNORECASE)
+STRICT_BALANCE_MESSAGE = (
+    'Strict "{op}" against this contract\'s own balance; anyone can donate a wei '
+    "and break the check for good. Compare tracked accounting, or use >= / <=."
+)
+
+
+def _balance_receiver_start(text: str, index: int) -> int:
+    """Start of the ``a.b(c)[d].`` chain that ends right before ``index``."""
+    start = index
+    i = len(text[:index].rstrip())
+    while i > 0 and text[i - 1] == ".":
+        i = len(text[: i - 1].rstrip())
+        while i > 0 and text[i - 1] in ")]":
+            depth = 0
+            while i > 0:
+                i -= 1
+                if text[i] in ")]":
+                    depth += 1
+                elif text[i] in "([":
+                    depth -= 1
+                    if depth == 0:
+                        break
+            i = len(text[:i].rstrip())
+        while i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_$"):
+            i -= 1
+        start = i
+        i = len(text[:i].rstrip())
+    return start
+
+
+def _mask_own_balance(expr: str) -> tuple[str, int]:
+    """Replace each read of this contract's balance with ``0``; return the text and count."""
+    out: list[str] = []
+    last = count = 0
+    for match in OWN_BALANCE_PATTERN.finditer(expr):
+        out += [expr[last : max(last, _balance_receiver_start(expr, match.start()))], " 0 "]
+        last = match.end()
+        count += 1
+    return "".join(out) + expr[last:], count
+
+
+def _own_balance_uses(expr: str, names: set[str]) -> int:
+    """How many times ``expr`` reads this contract's balance, directly or via ``names``."""
+    rest, count = _mask_own_balance(expr)
+    words = re.findall(r"(?<![\w.])[A-Za-z_]\w*", rest) if names else []
+    return count + sum(word in names for word in words)
+
+
+def _is_plain_arithmetic(expr: str) -> bool:
+    """True if ``expr`` has no call (casts aside) and no nested condition."""
+    rest = INT_CAST_PATTERN.sub("(", _mask_own_balance(expr)[0])
+    return not re.search(r"\w\s*\(|[<>&|?!=]", rest)
+
+
+def _left_operand(source: str, end: int) -> str:
+    depth = 0
+    i = end
+    while i > 0:
+        char = source[i - 1]
+        if char in ")]":
+            depth += 1
+        elif char in "([":
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and char in ",;{}&|?:=":
+            break
+        i -= 1
+    return re.sub(r"^\s*return\b", "", source[i:end])
+
+
+def _right_operand(source: str, start: int) -> str:
+    depth = 0
+    i = start
+    while i < len(source):
+        char = source[i]
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and char in ",;{}&|?:=":
+            break
+        i += 1
+    return source[start:i]
+
+
+def _iter_strict_balance_checks(source: str) -> Iterator[tuple[int, str]]:
+    """Offset and operator of each ``==`` / ``!=`` that a donation can flip."""
+    assigns = list(BALANCE_ASSIGN_PATTERN.finditer(source))
+    names: set[str] = set()
+    done = 0
+    for match in STRICT_EQUALITY_PATTERN.finditer(source):
+        while done < len(assigns) and assigns[done].end() <= match.start():
+            name, value = assigns[done].group("name", "value")
+            if _own_balance_uses(value, names) == 1 and _is_plain_arithmetic(value):
+                names.add(name)
+            else:
+                names.discard(name)
+            done += 1
+        left = _left_operand(source, match.start())
+        right = _right_operand(source, match.end())
+        # Two reads are a before/after comparison, which a donation made
+        # earlier cannot move.
+        if _own_balance_uses(left, names) + _own_balance_uses(right, names) != 1:
+            continue
+        balance, other = (left, right) if _own_balance_uses(left, names) else (right, left)
+        if not _is_plain_arithmetic(balance):
+            continue
+        if ZERO_OPERAND_PATTERN.fullmatch(other) or SNAPSHOT_NAME_PATTERN.search(other):
+            continue
+        yield match.start(), match.group()
+
+
+def _detect_strict_balance_equality(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # Tokens can be sent to any address, and selfdestruct or a block reward
+    # pushes ETH past a reverting receive. One extra wei makes `==` false
+    # forever, so a check that gates a withdrawal or a phase change locks up.
+    code_lines = _code_only_lines(lines)
+    spans = [
+        (item.start_line, item.end_line)
+        for item in (
+            *_iter_functions(lines, include_constructors=True),
+            *_iter_modifiers(lines),
+        )
+    ]
+    reported: set[int] = set()
+    for start_line, end_line in sorted(spans):
+        source = "\n".join(code_lines[start_line - 1 : end_line])
+        for offset, operator in _iter_strict_balance_checks(source):
+            line_no = start_line + source[:offset].count("\n")
+            if ignore_next_lines and line_no in ignore_next_lines:
+                continue
+            if line_no in reported:
+                continue
+            reported.add(line_no)
+            yield Finding(
+                file_path=file_path,
+                line_number=line_no,
+                code="A076",
+                severity="MEDIUM",
+                message=STRICT_BALANCE_MESSAGE.format(op=operator),
+                line_text=lines[line_no - 1].rstrip(),
+            )
+
+
 _DETECTORS = (
     _detect_tx_origin,
     _detect_tx_origin_auth_comparison,
@@ -7689,6 +7850,7 @@ _DETECTORS = (
     _detect_unchecked_receiver_callback,
     _detect_signature_malleability,
     _detect_unchecked_tokens_received,
+    _detect_strict_balance_equality,
 )
 
 
@@ -7769,6 +7931,7 @@ _DETECTOR_CODE = {
     _detect_unchecked_receiver_callback: "A073",
     _detect_signature_malleability: "A074",
     _detect_unchecked_tokens_received: "A075",
+    _detect_strict_balance_equality: "A076",
 }
 
 

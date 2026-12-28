@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-29
+- Added rule A076 to flag `==` / `!=` against `address(this).balance` or `balanceOf(address(this))`, directly or through a local. Anyone can donate a wei, so the check can be broken for good. `>=`, a comparison with zero, tracked accounting, and a before/after comparison stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint. Marked day 112 complete.
+
 ## 2026-12-28
 - Added rule A074 to flag a replay guard keyed by the signature bytes (`usedSignatures[sig]`, `used[keccak256(signature)]`, or a key packed from `r`, `s`, `v`) when the function recovers with `ecrecover` and never bounds `s`. `ecrecover` also accepts `n - s`, so the twin signature gets a fresh key and can be replayed. A guard keyed by the digest, a check that `s` is at most `n / 2`, comments, strings and `// sibaudit:ignore-next-line` stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint.
 - Started phase 21 on the roadmap (days 110 to 113) and marked day 110 complete.

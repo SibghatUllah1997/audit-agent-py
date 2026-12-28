@@ -3358,6 +3358,45 @@ RULES: tuple[Rule, ...] = (
             """
         ),
     ),
+    Rule(
+        code="A076",
+        severity="MEDIUM",
+        title="Strict `==` against the contract's own balance",
+        rationale=(
+            "Anyone can raise a contract's balance: tokens can be sent to any address, "
+            "and `selfdestruct` pushes ETH in even without a `receive`. One donated wei "
+            "makes `balance == expected` false for good, so a check that gates a "
+            "withdrawal or a phase change locks up. Compare tracked accounting, or use "
+            "`>=`. A before/after comparison in the same function and a comparison with "
+            "zero stay quiet."
+        ),
+        flagged=_sol(
+            """
+            contract Sale {
+                uint256 public constant GOAL = 100 ether;
+                bool public closed;
+
+                function close() external {
+                    require(address(this).balance == GOAL, "goal");
+                    closed = true;
+                }
+            }
+            """
+        ),
+        fixed=_sol(
+            """
+            contract Sale {
+                uint256 public constant GOAL = 100 ether;
+                bool public closed;
+
+                function close() external {
+                    require(address(this).balance >= GOAL, "goal");
+                    closed = true;
+                }
+            }
+            """
+        ),
+    ),
 )
 
 

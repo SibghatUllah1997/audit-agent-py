@@ -3501,3 +3501,43 @@ contract Vault {
     }
 }
 ```
+
+## A076: Strict `==` against the contract's own balance
+
+Severity: **MEDIUM**
+
+Anyone can raise a contract's balance: tokens can be sent to any address, and `selfdestruct` pushes ETH in even without a `receive`. One donated wei makes `balance == expected` false for good, so a check that gates a withdrawal or a phase change locks up. Compare tracked accounting, or use `>=`. A before/after comparison in the same function and a comparison with zero stay quiet.
+
+Flagged:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Sale {
+    uint256 public constant GOAL = 100 ether;
+    bool public closed;
+
+    function close() external {
+        require(address(this).balance == GOAL, "goal");
+        closed = true;
+    }
+}
+```
+
+Fixed:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Sale {
+    uint256 public constant GOAL = 100 ether;
+    bool public closed;
+
+    function close() external {
+        require(address(this).balance >= GOAL, "goal");
+        closed = true;
+    }
+}
+```
