@@ -218,7 +218,7 @@ Signature malleability and token hooks. Same pace: one shippable step per day, h
 Accuracy before more rules. The list stops at A076 until the rules already here can be trusted: a scanner that misses `call.value(x)()` does not need a 77th check.
 
 - [x] Day 113: Parse low-level calls as expressions (options, old `.value().gas()` form, several lines) and follow the success flag through the function (A002)
-- [ ] Day 114: Rebuild A008 on read, call, write order for each storage variable, through internal functions, and score both rules on smartbugs-curated in CI
+- [x] Day 114: Rebuild A008 on read, call, write order for each storage variable, through internal functions, and score both rules on smartbugs-curated in CI
 - [ ] Drop the line-by-line comment handling: every rule reads the same comment-free source
 - [ ] A009: resolve modifiers and inherited checks instead of matching names
 - [ ] A007: only arithmetic on values a caller can choose

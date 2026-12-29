@@ -13,6 +13,7 @@ from .cache import CachedFinding, ScanCache, content_hash
 from .calls import iter_low_level_calls, result_is_checked
 from .directives import parse_ignore_file
 from .globs import is_selected
+from .reentrancy import Function, stale_state_calls
 
 # Basic risky patterns
 TX_ORIGIN_PATTERN = re.compile(r"\btx\.origin\b")
@@ -854,33 +855,57 @@ def _detect_missing_access_control(
 def _detect_reentrancy_prone_calls(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
-    # Heuristic: in a mutating function, an external call that is later
-    # followed by a storage write is the classic checks-effects-interactions miss.
-    severity = "HIGH"
-    for func in _iter_functions(lines):
-        if func.is_view_or_pure:
+    # Checks-effects-interactions, see reentrancy.py for what counts as stale state.
+    code_lines = _code_only_lines(lines)
+    source = "\n".join(code_lines)
+    offsets = _line_offsets(source)
+    functions = [
+        Function(
+            name=func.name,
+            start=offsets[func.start_line - 1],
+            end=offsets[func.end_line - 1] + len(code_lines[func.end_line - 1]),
+            modifiers=func.modifiers,
+        )
+        for func in _iter_functions(code_lines)
+    ]
+    contracts = [
+        (offsets[info.start_line - 1], offsets[info.end_line - 1], info)
+        for info in _iter_contracts(code_lines)
+    ]
+    root_of = _family_roots([info for _, _, info in contracts])
+
+    def family_of(function: Function) -> str:
+        for begin, end, info in contracts:
+            if begin <= function.start <= end:
+                return root_of[info.name]
+        return ""
+
+    for offset, variable in stale_state_calls(source, functions, family_of):
+        line_no = bisect_right(offsets, offset)
+        if ignore_next_lines and line_no in ignore_next_lines:
             continue
-        call_lines: list[int] = []
-        write_lines: list[int] = []
-        for lineno in range(func.start_line, func.end_line + 1):
-            raw = lines[lineno - 1]
-            code = _without_line_comment(raw)
-            if EXTERNAL_INTERACTION_PATTERN.search(code):
-                call_lines.append(lineno)
-            if _looks_like_state_write(raw):
-                write_lines.append(lineno)
-        for call_line in call_lines:
-            if ignore_next_lines and call_line in ignore_next_lines:
-                continue
-            if any(write_line > call_line for write_line in write_lines):
-                yield Finding(
-                    file_path=file_path,
-                    line_number=call_line,
-                    code="A008",
-                    severity=severity,
-                    message="External call before state update looks reentrancy-prone (heuristic).",
-                    line_text=lines[call_line - 1].rstrip(),
-                )
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A008",
+            severity="HIGH",
+            message=(
+                f'External call before "{variable}" is updated; '
+                "the callee can call back in while it still holds the old value (reentrancy)."
+            ),
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
+
+def _family_roots(contracts: Sequence[_ContractInfo]) -> dict[str, str]:
+    """Give contracts that inherit from each other in this file one shared label."""
+    label = {info.name: info.name for info in contracts}
+    for info in contracts:
+        for base in info.bases:
+            if base in label:
+                old, new = label[info.name], label[base]
+                label = {name: new if at == old else at for name, at in label.items()}
+    return label
 
 
 def _detect_tx_gasprice_usage(

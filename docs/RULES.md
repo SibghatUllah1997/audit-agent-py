@@ -253,11 +253,11 @@ contract Adder {
 }
 ```
 
-## A008: External call before a later state update (reentrancy heuristic)
+## A008: External call before the state it relies on is updated (reentrancy)
 
 Severity: **HIGH**
 
-If storage is updated after an external call, the callee can re-enter while the old state is still visible, for example to withdraw twice. Update state first (checks-effects-interactions).
+If storage is updated after an external call, the callee can re-enter while the old state is still visible, for example to withdraw twice. Update state first (checks-effects-interactions). The rule needs a variable that is read before the call and first written after it, follows internal functions in the same file, and stays quiet behind a reentrancy guard.
 
 Flagged:
 

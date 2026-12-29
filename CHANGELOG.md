@@ -3,6 +3,8 @@
 ## 2026-12-29
 - Added rule A076 to flag `==` / `!=` against `address(this).balance` or `balanceOf(address(this))`, directly or through a local. Anyone can donate a wei, so the check can be broken for good. `>=`, a comparison with zero, tracked accounting, and a before/after comparison stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint. Marked day 112 complete.
 - A002 now parses the call instead of matching one line. It sees `call{value: x}("")`, `call.value(x).gas(y)(data)`, calls split over lines and an ignored `send`, and it follows the success flag to the end of the function instead of three lines ahead. Returning the flag, passing it to a helper or reading it in assembly counts as a check; only emitting it in an event does not. Calls in comments and strings are no longer reported.
+- A008 now looks for a storage variable that is read, then a call that can hand over control, then the first write to that variable. It understands storage pointers, `delete`, `push` / `pop` and tuple assignments, and follows internal functions in the same file. Locals, writes in a branch the call never reaches, reentrancy guards, inline locks and `address.transfer` / `send` (2300 gas) stay quiet.
+- Added `benchmarks/smartbugs.py`, which scores both rules on the labelled lines of smartbugs-curated. Reentrancy went from 2 to 30 of 32 lines, unchecked calls from 16 to 72 of 75. CI fails if either drops below 90%.
 - The README no longer says the package is on PyPI. It is not published there.
 
 ## 2026-12-28

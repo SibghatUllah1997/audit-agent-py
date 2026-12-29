@@ -30,3 +30,11 @@ jobs:
       - name: Pytest
         run: pytest -q
 
+      - name: Accuracy on smartbugs-curated
+        run: |
+          git init -q "$RUNNER_TEMP/smartbugs"
+          cd "$RUNNER_TEMP/smartbugs"
+          git fetch -q --depth 1 https://github.com/smartbugs/smartbugs-curated 230e649123477eff332742a59a1c7cc6dc286cab
+          git checkout -q FETCH_HEAD
+          python "$GITHUB_WORKSPACE/benchmarks/smartbugs.py" . --min-recall 90 --missed
+

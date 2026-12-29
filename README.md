@@ -20,7 +20,7 @@ Rules
 | A005 | LOW      | Function parameter shadows a state variable (heuristic) |
 | A006 | MEDIUM   | `block.timestamp` / `now` usage |
 | A007 | MEDIUM   | Unchecked arithmetic in pre-0.8 Solidity |
-| A008 | HIGH     | External call before a later state update (reentrancy heuristic) |
+| A008 | HIGH     | External call before the state it relies on is updated (reentrancy) |
 | A009 | HIGH     | Sensitive function that appears to lack access control |
 | A010 | LOW      | Logic that relies on `tx.gasprice` |
 | A011 | LOW      | `assert` used on caller input or balances (use `require`) |
@@ -105,65 +105,31 @@ Quick CLI demo
 sibaudit examples/Vulnerable.sol
 ```
 
-Example output (real):
+Part of the output:
 
 ```
-/workspace/examples/Vulnerable.sol:13: A001 Potential risky use of tx.origin (often unsafe for auth).
-/workspace/examples/Vulnerable.sol:17: A001 Potential risky use of tx.origin (often unsafe for auth).
-/workspace/examples/Vulnerable.sol:20: A001 Potential risky use of tx.origin (often unsafe for auth).
-/workspace/examples/Vulnerable.sol:20: A014 tx.origin used in an authorization comparison; prefer msg.sender.
-/workspace/examples/Vulnerable.sol:12: A002 Result of .call() is never checked, so a failed call goes unnoticed.
-/workspace/examples/Vulnerable.sol:26: A002 Result of .delegatecall() is never checked, so a failed call goes unnoticed.
-/workspace/examples/Vulnerable.sol:26: A003 Use of delegatecall detected; review proxy pattern and calldata handling.
-/workspace/examples/Vulnerable.sol:26: A045 delegatecall target "target" is a caller-supplied address; anyone can run arbitrary code against this contract's storage. Delegatecall a stored implementation, or require target is on a trusted list.
-/workspace/examples/Vulnerable.sol:32: A004 Use of selfdestruct detected; can brick contracts and break integrations.
-/workspace/examples/Vulnerable.sol:42: A005 Function parameter "owner" shadows a state variable.
-/workspace/examples/Vulnerable.sol:38: A006 Use of block.timestamp/now detected; time can be manipulated slightly.
-/workspace/examples/Vulnerable.sol:50: A007 Unchecked arithmetic in pre-0.8 Solidity (overflow/underflow risk).
-/workspace/examples/Vulnerable.sol:92: A007 Unchecked arithmetic in pre-0.8 Solidity (overflow/underflow risk).
-/workspace/examples/Vulnerable.sol:57: A008 External call before state update looks reentrancy-prone (heuristic).
-/workspace/examples/Vulnerable.sol:24: A009 Sensitive function appears to lack access control (heuristic).
-/workspace/examples/Vulnerable.sol:30: A009 Sensitive function appears to lack access control (heuristic).
-/workspace/examples/Vulnerable.sol:42: A009 Sensitive function appears to lack access control (heuristic).
-/workspace/examples/Vulnerable.sol:62: A009 Sensitive function appears to lack access control (heuristic).
-/workspace/examples/Vulnerable.sol:68: A012 Event "Transfer" is missing a critical amount parameter.
-/workspace/examples/Vulnerable.sol:78: A013 blockhash(block.number) is always zero and cannot seed randomness.
-/workspace/examples/Vulnerable.sol:5: A015 State address "owner" is never assigned and stays address(0).
-/workspace/examples/Vulnerable.sol:86: A016 Address parameter "newTreasury" is stored without a zero-address check.
-/workspace/examples/Vulnerable.sol:92: A017 Magic numbers 25, 10000 are not named constants.
-/workspace/examples/Vulnerable.sol:98: A018 External call via .call() inside a constructor; the contract is not fully set up.
-/workspace/examples/Vulnerable.sol:107: A019 Payable receive() can receive ether, but the contract has no withdraw path.
-/workspace/examples/Vulnerable.sol:109: A019 Payable function "donate" can receive ether, but the contract has no withdraw path.
-/workspace/examples/Vulnerable.sol:119: A020 Modifier "onlyOwner" never checks the caller.
-/workspace/examples/Vulnerable.sol:135: A021 ecrecover result is used without a zero-address or identity check on the signer.
-/workspace/examples/Vulnerable.sol:144: A022 address.transfer() forwards only 2300 gas; prefer call{value: ...} and check success.
-/workspace/examples/Vulnerable.sol:2: A023 Floating pragma "^0.7.6" uses ^ and accepts newer compiler releases; pin an exact compiler version (for example 0.7.6).
-/workspace/examples/Vulnerable.sol:152: A024 abi.encodePacked of multiple dynamic types can collide; use abi.encode.
-/workspace/examples/Vulnerable.sol:164: A025 Upgradeable initializer "initialize" is public without an initializer lock.
-/workspace/examples/Vulnerable.sol:161: A025 Upgradeable contract "OpenVault" has no constructor calling _disableInitializers().
-/workspace/examples/Vulnerable.sol:183: A026 Signature checked in "redeem" can be replayed; the signed data has no nonce, deadline, chain id.
-/workspace/examples/Vulnerable.sol:193: A027 extcodesize/code.length compared to zero is not a reliable EOA check (constructors and EIP-7702).
-/workspace/examples/Vulnerable.sol:208: A028 ERC-20 transfer() return value is ignored; some tokens return false instead of reverting. Use SafeERC20 or check the result.
-/workspace/examples/Vulnerable.sol:218: A030 ERC-20 approve() uses an unlimited allowance; a compromised spender can drain the balance. Approve a finite amount or use a permit with a deadline.
-/workspace/examples/Vulnerable.sol:234: A029 Unbounded loop over storage array "recipients" in a state-changing function; a long list can run out of gas.
-/workspace/examples/Vulnerable.sol:246: A031 block.prevrandao is known to the block proposer and can be biased; use a VRF or commit-reveal for randomness.
-/workspace/examples/Vulnerable.sol:263: A032 Chainlink latestRoundData() is used without a staleness or answer > 0 check; a frozen or zero round can price assets wrong.
-/workspace/examples/Vulnerable.sol:278: A033 Chainlink latestAnswer() is used without an answer > 0 check; a zero or negative round can price assets wrong.
-/workspace/examples/Vulnerable.sol:298: A034 Uniswap-style swap uses amountOutMin 0, so a sandwich can steal the whole output. Set a minimum the caller is willing to receive.
-/workspace/examples/Vulnerable.sol:320: A035 EIP-2612 permit() is called with deadline 0, which is already expired, so the call always reverts. Pass the deadline the owner signed.
-/workspace/examples/Vulnerable.sol:334: A036 AMM getReserves() is used as a spot price; a flash loan can move the pool in the same transaction. Use a TWAP or a dedicated oracle.
-/workspace/examples/Vulnerable.sol:346: A037 msg.value is read inside a loop, so one payment is counted on every iteration. Cache msg.value before the loop or split it with a per-item amount.
-/workspace/examples/Vulnerable.sol:364: A038 Uniswap-style swap passes deadline 0, which is already expired, so the router always reverts. Pass a real deadline the caller chose.
-/workspace/examples/Vulnerable.sol:381: A039 balanceOf(address(this)) is used as the amount received after a transferFrom; a donation can inflate it. Use the pulled amount or the balance delta.
-/workspace/examples/Vulnerable.sol:406: A040 Uniswap-style swap uses a same-transaction getAmountsOut/quote as amountOutMin, so a sandwich can move the price and still clear the minimum. Apply slippage or take the minimum from the caller.
-/workspace/examples/Vulnerable.sol:426: A041 ERC-4626 deposit() return value is ignored, so the shares or assets received are never checked. Require a caller-chosen minimum.
-/workspace/examples/Vulnerable.sol:441: A042 ERC-20 approve() to a non-zero amount before calling the spender, with no approve(spender, 0) first; USDT-style tokens revert once a leftover allowance remains. Reset to 0 first or use forceApprove.
-/workspace/examples/Vulnerable.sol:457: A043 ERC-721 _mint() sends to an arbitrary receiver; a contract without onERC721Received will be unable to recover the token. Use _safeMint() or safeTransferFrom().
-/workspace/examples/Vulnerable.sol:472: A044 ERC-20 transferFrom() pulls from "from", a caller-supplied address; anyone can drain users who approved this contract. Pull from msg.sender or require msg.sender == from.
-/workspace/examples/Vulnerable.sol:320: A046 permit() is called without try/catch or an allowance check; anyone who copies the signature from the mempool can use it first and make this call revert. Wrap it in try/catch and fall back to the allowance.
-/workspace/examples/Vulnerable.sol:483: A047 "amount" is subtracted inside an unchecked block with no earlier bound check; a caller can pass a value larger than the left side and the result wraps to a huge number. require the left side is >= amount before the unchecked block.
-/workspace/examples/Vulnerable.sol:492: A048 A division is multiplied afterwards, so the quotient is rounded down before it is scaled up and precision is lost. Multiply first and divide last, e.g. a * c / b, or use a mulDiv helper.
-/workspace/examples/Vulnerable.sol:502: A049 block.timestamp is passed as the deadline of a swap; it is read when the call runs, so the deadline is always met and cannot cancel a transaction that sat in the mempool. Take the deadline from the caller instead.
+examples/Vulnerable.sol:12: A002 Result of .call() is never checked, so a failed call goes unnoticed.
+examples/Vulnerable.sol:26: A003 Use of delegatecall detected; review proxy pattern and calldata handling.
+examples/Vulnerable.sol:26: A045 delegatecall target "target" is a caller-supplied address; anyone can run arbitrary code against this contract's storage. Delegatecall a stored implementation, or require target is on a trusted list.
+examples/Vulnerable.sol:57: A008 External call before "balances" is updated; the callee can call back in while it still holds the old value (reentrancy).
+```
+
+How accurate is it?
+
+CI scores the two rules that read control flow against [smartbugs-curated](https://github.com/smartbugs/smartbugs-curated), a public set of contracts with the buggy lines labelled:
+
+| Rule | Labelled bug | Lines found |
+|------|--------------|-------------|
+| A008 | Reentrancy | 30 of 32 |
+| A002 | Unchecked low-level call | 72 of 75 |
+
+The missed ones are a modifier that calls out through an interface, a payment sent with the 2300 gas stipend, and three `x.call.value(y);` lines with no call at the end. On the OpenZeppelin contracts (commit `2b7bc6f`) the two rules report 2 lines, both in `TimelockController`, which checks the operation again after the call.
+
+Read these numbers for what they are. The set is old, small, and several of its contracts are near copies. It says which bugs are present but not which lines are safe, so it measures missed bugs, not false alarms. The other rules have no score yet, and many of them only look at one line.
+
+```bash
+git clone https://github.com/smartbugs/smartbugs-curated
+python benchmarks/smartbugs.py smartbugs-curated --missed
 ```
 
 Notes
