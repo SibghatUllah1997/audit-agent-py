@@ -3,12 +3,14 @@ from __future__ import annotations
 import re
 import time
 import tomllib
+from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .cache import CachedFinding, ScanCache, content_hash
+from .calls import iter_low_level_calls, result_is_checked
 from .directives import parse_ignore_file
 from .globs import is_selected
 
@@ -619,56 +621,43 @@ def _detect_pre_08_unchecked_arithmetic(
                 line_text=line.rstrip(),
             )
 
+def _line_offsets(source: str) -> list[int]:
+    offsets = [0]
+    offsets.extend(match.end() for match in re.finditer("\n", source))
+    return offsets
+
+
 def _detect_unchecked_low_level_call(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
-    # Simple heuristic:
-    # 1) If a low-level call appears without assigning (bool var, ...) = ...call(...):
-    #    flag it
-    # 2) If assigned to (bool var, ...), ensure a nearby check exists:
-    #    require(var), assert(var), or if(!var) { revert/... }
-    window = 3  # lines to look ahead for checks
-    severity = "MEDIUM"
-    for idx, line in enumerate(lines, start=1):
-        if ignore_next_lines and idx in ignore_next_lines:
+    # The success flag has to go somewhere: into a condition, a return value or
+    # another call. A dropped flag means a failed call looks like a good one.
+    code_lines = _code_only_lines(lines)
+    source = "\n".join(code_lines)
+    offsets = _line_offsets(source)
+    scopes = [
+        (offsets[start - 1], offsets[end - 1] + len(code_lines[end - 1]))
+        for start, end in _callable_spans(code_lines)
+    ]
+    for call in iter_low_level_calls(source):
+        if call.kind == "transfer" or call.is_token_method:
             continue
-        call_match = LOW_LEVEL_CALL_PATTERN.search(line)
-        if not call_match:
+        line_no = bisect_right(offsets, call.name_start)
+        if ignore_next_lines and line_no in ignore_next_lines:
             continue
-
-        # Case: tuple assignment capturing bool success?
-        tuple_assign = BOOL_ASSIGN_PATTERN.search(line)
-        if tuple_assign:
-            var_name = tuple_assign.group("var")
-            # Look ahead a few lines for an obvious check of var_name
-            for look_ahead in range(0, min(window, len(lines) - idx)):
-                future_line = lines[idx + look_ahead].strip()
-                if re.search(REQUIRE_VAR_PATTERN_FMT.format(var=re.escape(var_name)), future_line):
-                    break
-                if re.search(ASSERT_VAR_PATTERN_FMT.format(var=re.escape(var_name)), future_line):
-                    break
-                if re.search(IF_NOT_VAR_PATTERN_FMT.format(var=re.escape(var_name)), future_line):
-                    break
-            else:
-                # No check found in the window; flag as potentially unchecked
-                yield Finding(
-                    file_path=file_path,
-                    line_number=idx,
-                    code="A002",
-                    severity=severity,
-                    message="Low-level call success not obviously checked (heuristic).",
-                    line_text=line.rstrip(),
-                )
+        scope = next(
+            ((begin, end) for begin, end in scopes if begin <= call.name_start < end),
+            (0, len(source)),
+        )
+        if result_is_checked(source, call, scope):
             continue
-
-        # No tuple assignment found on this line — highly likely unchecked
         yield Finding(
             file_path=file_path,
-            line_number=idx,
+            line_number=line_no,
             code="A002",
-            severity=severity,
-            message="Low-level call without capturing/validating success (heuristic).",
-            line_text=line.rstrip(),
+            severity="MEDIUM",
+            message=f"Result of .{call.kind}() is never checked, so a failed call goes unnoticed.",
+            line_text=lines[line_no - 1].rstrip(),
         )
 
 

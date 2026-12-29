@@ -40,11 +40,11 @@ contract Logger {
 }
 ```
 
-## A002: Low-level call without checking success
+## A002: Low-level call whose result is never checked
 
 Severity: **MEDIUM**
 
-`.call` returns `false` instead of reverting when the callee fails. If the result is dropped, the contract carries on as if the call worked.
+`.call` and `.send` return `false` instead of reverting when the callee fails. If the result is dropped, the contract carries on as if the call worked. Testing, returning or passing on the flag counts as a check; only logging it does not.
 
 Flagged:
 

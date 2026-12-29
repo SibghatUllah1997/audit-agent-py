@@ -72,11 +72,11 @@ def test_message_variants_are_more_specific_than_the_default() -> None:
     assert "block producer" in general
     assert zero != general
 
-    unchecked = hint_for("A002", "Low-level call without capturing/validating success (heuristic).")
-    delayed = hint_for("A002", "Low-level call success not obviously checked (heuristic).")
+    unchecked = hint_for("A002", "Result of .call() is never checked")
+    payment = hint_for("A002", "Result of .send() is never checked")
     assert "Capture (bool ok" in unchecked
-    assert "next line" in delayed
-    assert unchecked != delayed
+    assert "require(...)" in payment
+    assert unchecked != payment
 
 
 def test_state_and_local_uninitialized_address_hints_differ() -> None:

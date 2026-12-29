@@ -14,7 +14,7 @@ Rules
 | Code | Severity | Flags |
 |------|----------|-------|
 | A001 | MEDIUM   | Risky use of `tx.origin` |
-| A002 | MEDIUM   | Low-level call without capturing/validating success (heuristic) |
+| A002 | MEDIUM   | Low-level call or `send` whose result is never checked |
 | A003 | HIGH     | Any `delegatecall` usage |
 | A004 | HIGH     | `selfdestruct` / `suicide` |
 | A005 | LOW      | Function parameter shadows a state variable (heuristic) |
@@ -92,12 +92,10 @@ Rules
 
 Install
 - Python 3.11+
-- Install editable or regular:
+- Install from a clone (it is not on PyPI):
 
 ```bash
 python3 -m pip install -e .
-# or
-python3 -m pip install sibaudit
 ```
 
 Quick CLI demo
@@ -114,8 +112,8 @@ Example output (real):
 /workspace/examples/Vulnerable.sol:17: A001 Potential risky use of tx.origin (often unsafe for auth).
 /workspace/examples/Vulnerable.sol:20: A001 Potential risky use of tx.origin (often unsafe for auth).
 /workspace/examples/Vulnerable.sol:20: A014 tx.origin used in an authorization comparison; prefer msg.sender.
-/workspace/examples/Vulnerable.sol:12: A002 Low-level call without capturing/validating success (heuristic).
-/workspace/examples/Vulnerable.sol:26: A002 Low-level call without capturing/validating success (heuristic).
+/workspace/examples/Vulnerable.sol:12: A002 Result of .call() is never checked, so a failed call goes unnoticed.
+/workspace/examples/Vulnerable.sol:26: A002 Result of .delegatecall() is never checked, so a failed call goes unnoticed.
 /workspace/examples/Vulnerable.sol:26: A003 Use of delegatecall detected; review proxy pattern and calldata handling.
 /workspace/examples/Vulnerable.sol:26: A045 delegatecall target "target" is a caller-supplied address; anyone can run arbitrary code against this contract's storage. Delegatecall a stored implementation, or require target is on a trusted list.
 /workspace/examples/Vulnerable.sol:32: A004 Use of selfdestruct detected; can brick contracts and break integrations.

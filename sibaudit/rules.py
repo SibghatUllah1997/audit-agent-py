@@ -74,10 +74,11 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A002",
         severity="MEDIUM",
-        title="Low-level call without checking success",
+        title="Low-level call whose result is never checked",
         rationale=(
-            "`.call` returns `false` instead of reverting when the callee fails. If the "
-            "result is dropped, the contract carries on as if the call worked."
+            "`.call` and `.send` return `false` instead of reverting when the callee fails. "
+            "If the result is dropped, the contract carries on as if the call worked. Testing, "
+            "returning or passing on the flag counts as a check; only logging it does not."
         ),
         flagged=_sol(
             """

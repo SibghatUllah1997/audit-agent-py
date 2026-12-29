@@ -47,13 +47,9 @@ _HINTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         "Capture (bool ok, ) from the call and require(ok, ...) before continuing.",
         (
             (
-                "not obviously checked",
-                "Check the captured success flag with require on the next line, "
-                "not several statements later.",
-            ),
-            (
-                "without capturing",
-                "Capture (bool ok, ) from the call and require(ok, ...) before continuing.",
+                ".send()",
+                "Wrap it in require(...), or switch to call{value: amount}(\"\") and check "
+                "the result.",
             ),
         ),
     ),

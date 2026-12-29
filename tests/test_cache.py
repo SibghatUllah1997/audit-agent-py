@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
+from sibaudit import cache as cache_module
 from sibaudit import scanner
 from sibaudit.cache import ScanCache, content_hash
 from sibaudit.scanner import scan_paths
@@ -175,3 +177,11 @@ def test_cache_format_stats_string(tmp_path: Path) -> None:
     assert c.format_stats() == "cache: 0 hits, 0 misses"
     c.hits, c.misses = 3, 1
     assert c.format_stats() == "cache: 3 hits, 1 misses"
+
+
+def test_every_module_a_detector_imports_is_part_of_the_cache_key() -> None:
+    package = Path(cache_module.__file__).parent
+    source = (package / "scanner.py").read_text()
+    imported = {f"{name}.py" for name in re.findall(r"^from \.(\w+) import", source, re.M)}
+    helpers = {"cache.py", "directives.py", "globs.py"}
+    assert imported - helpers <= set(cache_module.DETECTOR_MODULES)

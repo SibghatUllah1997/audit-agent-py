@@ -6,7 +6,7 @@ file whose hash still matches is answered from the cache instead of running
 every detector again.
 
 The whole cache is tied to a ruleset key (package version plus a hash of the
-scanner source). Upgrading sibaudit or editing a detector changes the key and
+detector sources). Upgrading sibaudit or editing a detector changes the key and
 the old entries are ignored, so a stale cache can never hide a new rule.
 """
 
@@ -22,6 +22,7 @@ from pathlib import Path
 from . import __version__
 
 CACHE_FORMAT = 1
+DETECTOR_MODULES = ("calls.py", "scanner.py")
 
 
 def content_hash(data: bytes) -> str:
@@ -30,9 +31,11 @@ def content_hash(data: bytes) -> str:
 
 def ruleset_key() -> str:
     """Changes whenever the version or any detector code changes."""
-    scanner_src = Path(__file__).with_name("scanner.py").read_bytes()
-    digest = hashlib.sha256(scanner_src).hexdigest()[:16]
-    return f"{__version__}:{digest}"
+    package = Path(__file__).parent
+    digest = hashlib.sha256()
+    for name in DETECTOR_MODULES:
+        digest.update((package / name).read_bytes())
+    return f"{__version__}:{digest.hexdigest()[:16]}"
 
 
 @dataclass
