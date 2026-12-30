@@ -848,3 +848,15 @@ def test_strict_balance_rule_is_documented_and_day_112_is_done() -> None:
     assert "A076" in changelog
     roadmap = ROADMAP.read_text(encoding="utf-8")
     assert "- [x] Day 112: Add rule A076" in roadmap
+
+
+def test_shared_comment_free_source_is_documented() -> None:
+    readme = README.read_text(encoding="utf-8")
+    assert "Comments are stripped once per file" in readme
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 2026-12-30" in changelog
+    roadmap = ROADMAP.read_text(encoding="utf-8")
+    assert (
+        "- [x] Drop the line-by-line comment handling: every rule reads the same "
+        "comment-free source"
+    ) in roadmap

@@ -548,6 +548,10 @@ Use it as a GitHub Action
 - Set `SIBAUDIT_SORT` to `severity`, `path`, or `rule` to choose the order of the annotations.
 - Set `SIBAUDIT_MAX_FINDINGS` to a positive integer to print at most that many annotations. The job still fails on every finding.
 
+Comments
+
+Comments are stripped once per file, then every rule reads that same source. A pattern that exists only in a `//` or `/* ... */` comment is not a finding. String literals keep their text, so a URL with `//` is not treated as a comment. Reports still print the original line, including any trailing comment.
+
 Ignoring one line
 
 Add the following directive on a line to ignore the very next line (for all rules):
@@ -586,19 +590,20 @@ flowchart TD
     A[CLI args] --> B[Path discovery]
     B --> C{*.sol files}
     C -->|read file| D[Line split]
-    D --> E1[tx.origin]
-    D --> E2[low-level calls]
-    D --> E3[delegatecall]
-    D --> E4[selfdestruct/suicide]
-    D --> E5[shadowing heuristic]
-    D --> E6[timestamp usage]
-    D --> E7[pre-0.8 arithmetic]
-    D --> E8[reentrancy heuristic]
-    D --> E9[missing access control]
-    D --> E10[zero-address check]
-    D --> E11[magic numbers]
-    D --> E12[locked ether]
-    D --> E13[broken onlyOwner]
+    D --> S[Strip comments]
+    S --> E1[tx.origin]
+    S --> E2[low-level calls]
+    S --> E3[delegatecall]
+    S --> E4[selfdestruct/suicide]
+    S --> E5[shadowing heuristic]
+    S --> E6[timestamp usage]
+    S --> E7[pre-0.8 arithmetic]
+    S --> E8[reentrancy heuristic]
+    S --> E9[missing access control]
+    S --> E10[zero-address check]
+    S --> E11[magic numbers]
+    S --> E12[locked ether]
+    S --> E13[broken onlyOwner]
     E1 & E2 & E3 & E4 & E5 & E6 & E7 & E8 & E9 & E10 & E11 & E12 & E13 --> F[Findings list]
     F -->|sibaudit.toml / --config| CFG[Enable, disable, severity]
     CFG -->|--min-severity --only --except| FLT[Filter findings]

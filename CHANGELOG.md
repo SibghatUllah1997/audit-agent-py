@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-30
+- Comments are stripped once before any rule runs, so a `tx.origin` or `delegatecall` that lives only in a `//` or `/* */` comment is no longer flagged. A `//` inside a string (a URL, for example) is left alone, and the report still prints the original line.
+- Rules no longer each skip comments on their own. That had missed block comments and skipped real code that shared a line with `/* ... */`.
+- Marked the shared comment-free source step complete on the roadmap.
+
 ## 2026-12-29
 - Added rule A076 to flag `==` / `!=` against `address(this).balance` or `balanceOf(address(this))`, directly or through a local. Anyone can donate a wei, so the check can be broken for good. `>=`, a comparison with zero, tracked accounting, and a before/after comparison stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint. Marked day 112 complete.
 - A002 now parses the call instead of matching one line. It sees `call{value: x}("")`, `call.value(x).gas(y)(data)`, calls split over lines and an ignored `send`, and it follows the success flag to the end of the function instead of three lines ahead. Returning the flag, passing it to a helper or reading it in assembly counts as a check; only emitting it in an event does not. Calls in comments and strings are no longer reported.
