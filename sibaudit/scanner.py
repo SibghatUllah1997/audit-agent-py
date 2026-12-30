@@ -6,7 +6,7 @@ import tomllib
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .cache import CachedFinding, ScanCache, content_hash
@@ -14,6 +14,7 @@ from .calls import iter_low_level_calls, result_is_checked
 from .directives import parse_ignore_file
 from .globs import is_selected
 from .reentrancy import Function, stale_state_calls
+from .source import code_only_lines, without_comments
 
 # Basic risky patterns
 TX_ORIGIN_PATTERN = re.compile(r"\btx\.origin\b")
@@ -421,9 +422,8 @@ def _iter_solidity_files(
 
 
 def _without_line_comment(line: str) -> str:
-    idx = line.find("//")
-    if idx >= 0:
-        return line[:idx]
+    # Comments are stripped before any rule runs. A leftover "//" is inside a
+    # string (a URL, for example) and must stay.
     return line
 
 
@@ -964,88 +964,12 @@ ASSEMBLY_START_PATTERN = re.compile(r"\bassembly\b[^{;]*\{")
 
 def _lines_without_comments(lines: list[str]) -> list[str]:
     """Blank line and block comments, keeping string literals and line count."""
-    out: list[str] = []
-    in_block = False
-    for line in lines:
-        chars: list[str] = []
-        i = 0
-        quote = ""
-        while i < len(line):
-            char = line[i]
-            nxt = line[i + 1] if i + 1 < len(line) else ""
-            if in_block:
-                if char == "*" and nxt == "/":
-                    in_block = False
-                    i += 2
-                else:
-                    i += 1
-                continue
-            if quote:
-                chars.append(char)
-                if char == "\\":
-                    if nxt:
-                        chars.append(nxt)
-                        i += 2
-                    else:
-                        i += 1
-                    continue
-                if char == quote:
-                    quote = ""
-                i += 1
-                continue
-            if char == "/" and nxt == "/":
-                break
-            if char == "/" and nxt == "*":
-                in_block = True
-                i += 2
-                continue
-            if char in {'"', "'"}:
-                quote = char
-            chars.append(char)
-            i += 1
-        out.append("".join(chars))
-    return out
+    return without_comments(lines)
 
 
 def _code_only_lines(lines: list[str]) -> list[str]:
     """Blank out comments (line and block) and string literals, keeping line count."""
-    out: list[str] = []
-    in_block = False
-    for line in lines:
-        chars: list[str] = []
-        i = 0
-        quote = ""
-        while i < len(line):
-            char = line[i]
-            nxt = line[i + 1] if i + 1 < len(line) else ""
-            if in_block:
-                if char == "*" and nxt == "/":
-                    in_block = False
-                    i += 2
-                else:
-                    i += 1
-                continue
-            if quote:
-                if char == "\\":
-                    i += 2
-                    continue
-                if char == quote:
-                    quote = ""
-                    chars.append(char)
-                i += 1
-                continue
-            if char == "/" and nxt == "/":
-                break
-            if char == "/" and nxt == "*":
-                in_block = True
-                i += 2
-                continue
-            if char in {'"', "'"}:
-                quote = char
-            chars.append(char)
-            i += 1
-        out.append("".join(chars))
-    return out
+    return code_only_lines(lines)
 
 
 def _assembly_lines(code_lines: list[str]) -> set[int]:
@@ -8035,23 +7959,37 @@ def _scan_one(item: tuple[Path, str, bool]) -> tuple[list[Finding], dict[str, fl
     return file_findings, file_timings or {}
 
 
+def _with_original_line_text(findings: list[Finding], original: list[str]) -> list[Finding]:
+    """Point each finding at the original source line, comments included."""
+    restored: list[Finding] = []
+    for finding in findings:
+        idx = finding.line_number - 1
+        if 0 <= idx < len(original):
+            text = original[idx].rstrip()
+            if finding.line_text != text:
+                finding = replace(finding, line_text=text)
+        restored.append(finding)
+    return restored
+
+
 def scan_source(
     content: str,
     file_path: Path,
     timings: dict[str, float] | None = None,
 ) -> list[Finding]:
     """Run every detector on one file's text and apply its ignore directives."""
-    lines = content.splitlines()
-    file_ignore = parse_ignore_file(lines)
+    original = content.splitlines()
+    file_ignore = parse_ignore_file(original)
     if file_ignore is not None and not file_ignore.codes:
         # Whole file opted out; skip running any detector.
         return []
-    # Build ignore set: for any line containing the directive, ignore the next line index.
+    # Directives live in comments, so they are read from the original lines.
     ignore_next_lines: set[int] = set()
-    for idx, line in enumerate(lines, start=1):
+    for idx, line in enumerate(original, start=1):
         if "sibaudit:ignore-next-line" in line:
             ignore_next_lines.add(idx + 1)
 
+    lines = without_comments(original)
     file_findings: list[Finding] = []
     for detector in _DETECTORS:
         if timings is None:
@@ -8062,6 +8000,7 @@ def scan_source(
         elapsed = time.perf_counter() - started
         code = _DETECTOR_CODE[detector]
         timings[code] = timings.get(code, 0.0) + elapsed
+    file_findings = _with_original_line_text(file_findings, original)
     if file_ignore is not None:
         file_findings = [f for f in file_findings if not file_ignore.covers(f.code)]
     return file_findings
