@@ -536,10 +536,9 @@ def _detect_tx_origin_auth_comparison(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = line
-        if not TX_ORIGIN_COMPARE_PATTERN.search(code):
+        if not TX_ORIGIN_COMPARE_PATTERN.search(line):
             continue
-        if TX_ORIGIN_VS_SENDER_PATTERN.search(code):
+        if TX_ORIGIN_VS_SENDER_PATTERN.search(line):
             message = (
                 "tx.origin == msg.sender does not stop phishing; "
                 "a malicious contract can still relay the call."
@@ -593,8 +592,7 @@ def _detect_pre_08_unchecked_arithmetic(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        stripped = line.strip()
-        if not stripped or stripped.startswith("pragma "):
+        if line.lstrip().startswith("pragma "):
             continue
         if "++" in line or "--" in line:
             continue
@@ -619,12 +617,11 @@ def _detect_unchecked_low_level_call(
 ) -> Iterator[Finding]:
     # The success flag has to go somewhere: into a condition, a return value or
     # another call. A dropped flag means a failed call looks like a good one.
-    code_lines = _code_only_lines(lines)
-    source = "\n".join(code_lines)
+    source = "\n".join(lines)
     offsets = _line_offsets(source)
     scopes = [
-        (offsets[start - 1], offsets[end - 1] + len(code_lines[end - 1]))
-        for start, end in _callable_spans(code_lines)
+        (offsets[start - 1], offsets[end - 1] + len(lines[end - 1]))
+        for start, end in _callable_spans(lines)
     ]
     for call in iter_low_level_calls(source):
         if call.kind == "transfer" or call.is_token_method:
@@ -702,15 +699,14 @@ def _detect_state_var_shadowing(
 
     # First pass: gather state variables
     for raw in lines:
-        code = raw
-        line = code.strip()
+        line = raw.strip()
         depth_before = brace_depth
-        brace_depth += code.count("{")
-        brace_depth -= code.count("}")
+        brace_depth += raw.count("{")
+        brace_depth -= raw.count("}")
         if CONTRACT_DECL_PATTERN.match(line):
             in_contract = True
             continue
-        if in_contract and depth_before == 1 and ";" in code:
+        if in_contract and depth_before == 1 and ";" in raw:
             lower = line.lower()
             if any(
                 k in lower
@@ -726,7 +722,7 @@ def _detect_state_var_shadowing(
             ):
                 continue
             # The declared name is the last identifier before `=` or `;`.
-            declaration = re.split(r"=|;", code, maxsplit=1)[0]
+            declaration = re.split(r"=|;", raw, maxsplit=1)[0]
             identifiers = re.findall(r"[A-Za-z_]\w*", declaration)
             if identifiers:
                 candidate = identifiers[-1]
@@ -766,7 +762,8 @@ def _detect_state_var_shadowing(
             if not part:
                 continue
             identifiers = re.findall(r"[A-Za-z_]\w*", part)
-            if not identifiers:
+            if len(identifiers) < 2:
+                # A type with no name, as in `function id(uint256) external`.
                 continue
             candidate = identifiers[-1]
             if candidate in state_vars:
@@ -778,6 +775,7 @@ def _detect_state_var_shadowing(
                     message=f'Function parameter "{candidate}" shadows a state variable.',
                     line_text=raw.rstrip(),
                 )
+
 
 def _detect_block_timestamp_usage(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
@@ -810,10 +808,7 @@ def _detect_missing_access_control(
             continue
         if func.visibility in {"internal", "private"}:
             continue
-        body = "\n".join(
-            lines[idx]
-            for idx in range(func.start_line - 1, func.end_line)
-        )
+        body = "\n".join(lines[func.start_line - 1 : func.end_line])
         name_hit = func.name.lower() in SENSITIVE_FUNC_NAMES
         body_hit = bool(SENSITIVE_BODY_PATTERN.search(body))
         if not name_hit and not body_hit:
@@ -836,21 +831,20 @@ def _detect_reentrancy_prone_calls(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
     # Checks-effects-interactions, see reentrancy.py for what counts as stale state.
-    code_lines = _code_only_lines(lines)
-    source = "\n".join(code_lines)
+    source = "\n".join(lines)
     offsets = _line_offsets(source)
     functions = [
         Function(
             name=func.name,
             start=offsets[func.start_line - 1],
-            end=offsets[func.end_line - 1] + len(code_lines[func.end_line - 1]),
+            end=offsets[func.end_line - 1] + len(lines[func.end_line - 1]),
             modifiers=func.modifiers,
         )
-        for func in _iter_functions(code_lines)
+        for func in _iter_functions(lines)
     ]
     contracts = [
         (offsets[info.start_line - 1], offsets[info.end_line - 1], info)
-        for info in _iter_contracts(code_lines)
+        for info in _iter_contracts(lines)
     ]
     root_of = _family_roots([info for _, _, info in contracts])
 
@@ -936,11 +930,6 @@ YUL_PREVRANDAO_PATTERN = re.compile(r"(?<![\w.])(?P<field>prevrandao|difficulty)
 ASSEMBLY_START_PATTERN = re.compile(r"\bassembly\b[^{;]*\{")
 
 
-def _code_only_lines(lines: list[str]) -> list[str]:
-    """Blank string interiors. Comments are already gone before rules run."""
-    return code_only_lines(lines)
-
-
 def _assembly_lines(code_lines: list[str]) -> set[int]:
     """1-based line numbers that sit inside an ``assembly { ... }`` block."""
     text = "\n".join(code_lines)
@@ -968,9 +957,8 @@ def _detect_prevrandao_randomness(
     # Since the Merge, block.difficulty is an alias of block.prevrandao. The
     # proposer sees it before publishing and can skip a slot to re-roll it, so
     # it is not a safe source of randomness when value depends on the outcome.
-    code_lines = _code_only_lines(lines)
-    assembly = _assembly_lines(code_lines)
-    for idx, code in enumerate(code_lines, start=1):
+    assembly = _assembly_lines(lines)
+    for idx, code in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
         match = PREVRANDAO_PATTERN.search(code)
@@ -1954,8 +1942,7 @@ def _detect_events_missing_critical_params(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = line
-        match = EVENT_DECL_PATTERN.search(code)
+        match = EVENT_DECL_PATTERN.search(line)
         if not match:
             continue
         name = match.group("name")
@@ -2003,13 +1990,12 @@ def _struct_body_lines(lines: list[str]) -> set[int]:
     inside: set[int] = set()
     depth = 0
     for idx, line in enumerate(lines, start=1):
-        code = line
-        if depth == 0 and STRUCT_START_PATTERN.search(code):
-            depth = code.count("{") - code.count("}")
+        if depth == 0 and STRUCT_START_PATTERN.search(line):
+            depth = line.count("{") - line.count("}")
             continue
         if depth > 0:
             inside.add(idx)
-            depth += code.count("{") - code.count("}")
+            depth += line.count("{") - line.count("}")
     return inside
 
 
@@ -2087,6 +2073,7 @@ def _has_zero_address_check(body: str, name: str) -> bool:
 
 
 def _function_source(lines: list[str], func: _FunctionInfo) -> str:
+    """A function header and body as one string."""
     return "\n".join(lines[func.start_line - 1 : func.end_line])
 
 
@@ -2095,13 +2082,12 @@ def _enum_body_lines(lines: list[str]) -> set[int]:
     inside: set[int] = set()
     depth = 0
     for idx, line in enumerate(lines, start=1):
-        code = line
-        if depth == 0 and ENUM_START_PATTERN.search(code):
-            depth = code.count("{") - code.count("}")
+        if depth == 0 and ENUM_START_PATTERN.search(line):
+            depth = line.count("{") - line.count("}")
             continue
         if depth > 0:
             inside.add(idx)
-            depth += code.count("{") - code.count("}")
+            depth += line.count("{") - line.count("}")
     return inside
 
 
@@ -2125,9 +2111,6 @@ def _detect_magic_numbers(
         if ignore_next_lines and idx in ignore_next_lines:
             continue
         if idx in enum_lines:
-            continue
-        stripped = line.strip()
-        if not stripped:
             continue
         if PRAGMA_OR_IMPORT_PATTERN.match(line):
             continue
@@ -2210,11 +2193,7 @@ def _state_level_lines(lines: list[str]) -> list[str]:
     inside: set[int] = set()
     for func in _iter_functions(lines, include_constructors=True):
         inside.update(range(func.start_line, func.end_line + 1))
-    return [
-        line
-        for idx, line in enumerate(lines, start=1)
-        if idx not in inside
-    ]
+    return [line for idx, line in enumerate(lines, start=1) if idx not in inside]
 
 
 def _external_call_kind(code: str, typed_names: set[str]) -> str | None:
@@ -2489,10 +2468,7 @@ def _detect_payable_without_withdraw(
             if member.name not in family:
                 continue
             family_source_parts.append(
-                "\n".join(
-                    lines[idx]
-                    for idx in range(member.start_line - 1, member.end_line)
-                )
+                "\n".join(lines[member.start_line - 1 : member.end_line])
             )
         if _sends_ether("\n".join(family_source_parts)):
             continue
@@ -2575,10 +2551,7 @@ def _is_owner_modifier_name(name: str) -> bool:
 
 
 def _modifier_source(lines: list[str], modifier: _ModifierInfo) -> str:
-    return "\n".join(
-        lines[idx]
-        for idx in range(modifier.start_line - 1, modifier.end_line)
-    )
+    return "\n".join(lines[modifier.start_line - 1 : modifier.end_line])
 
 
 def _has_real_sender_compare(text: str) -> bool:
@@ -2732,10 +2705,9 @@ def _detect_stipend_ether_send(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = line
-        if not code.strip():
+        if not line.strip():
             continue
-        for match in ETHER_SEND_PATTERN.finditer(code):
+        for match in ETHER_SEND_PATTERN.finditer(line):
             args = _args_from_open_paren(lines, idx - 1, match.end() - 1)
             if args is None or _has_top_level_comma(args):
                 continue
@@ -2750,7 +2722,7 @@ def _detect_stipend_ether_send(
                 ),
                 line_text=line.rstrip(),
             )
-        for match in ETHER_TRANSFER_OPEN_PATTERN.finditer(code):
+        for match in ETHER_TRANSFER_OPEN_PATTERN.finditer(line):
             args = _args_from_open_paren(lines, idx - 1, match.end() - 1)
             if args is None or _has_top_level_comma(args):
                 continue
@@ -3767,7 +3739,6 @@ def _detect_floating_pragma(
         )
 
 
-
 ERC4626_TYPE = r"I?ERC4626\w*"
 ERC4626_TYPED_NAME_PATTERN = re.compile(
     rf"\b{ERC4626_TYPE}(?:\s+(?:public|private|internal|immutable|constant|memory|calldata|storage))*"
@@ -3941,7 +3912,6 @@ def _detect_approve_without_zero_reset(
             )
 
 
-
 def _erc721_markers() -> tuple[str, ...]:
     return (
         "tokenURI",
@@ -3960,7 +3930,7 @@ def _contract_looks_like_erc721(lines: list[str], info: _ContractInfo) -> bool:
     """True when this contract, not the rest of the file, looks like ERC-721."""
     if any("721" in base for base in info.bases):
         return True
-    text = "\n".join(_code_only_lines(lines[info.start_line - 1 : info.end_line]))
+    text = "\n".join(lines[info.start_line - 1 : info.end_line])
     return any(marker in text for marker in _erc721_markers())
 
 
@@ -3984,7 +3954,7 @@ def _detect_unsafe_erc721_transfer(
     for info in _iter_contracts(lines):
         if not _contract_looks_like_erc721(lines, info):
             continue
-        source = "\n".join(_code_only_lines(lines[info.start_line - 1 : info.end_line]))
+        source = "\n".join(lines[info.start_line - 1 : info.end_line])
         for pattern, kind in (
             (_UNSAFE_ERC721_MINT, "_mint()"),
             (_UNSAFE_ERC721_TRANSFER, "transferFrom()"),
@@ -4043,7 +4013,6 @@ def _detect_arbitrary_from_transfer(
     # The caller has to be tied to `from` (msg.sender, a permit signed by
     # `from`) or the function has to be restricted.
     token_names = _erc20_names(lines)
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines):
         if func.visibility in {"internal", "private"} or func.is_view_or_pure:
             continue
@@ -4052,7 +4021,7 @@ def _detect_arbitrary_from_transfer(
         params = set(_address_param_names(_callable_params(func.header)))
         if not params:
             continue
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         if SENDER_GUARD_PATTERN.search(source.replace("_msgSender()", "msg.sender")) and not any(
             re.search(FROM_SENDER_CHECK_FMT.format(name=re.escape(name)), source)
             for name in params
@@ -4122,7 +4091,6 @@ def _detect_arbitrary_delegatecall_target(
     # lets a caller run any code against this contract's storage. The target
     # has to be compared to a stored implementation or listed, or the
     # function has to be restricted.
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines):
         if func.visibility in {"internal", "private"} or func.is_view_or_pure:
             continue
@@ -4131,7 +4099,7 @@ def _detect_arbitrary_delegatecall_target(
         params = set(_address_param_names(_callable_params(func.header)))
         if not params:
             continue
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         if SENDER_GUARD_PATTERN.search(source.replace("_msgSender()", "msg.sender")) and not any(
             re.search(TARGET_EQ_FMT.format(name=re.escape(name)), source) for name in params
         ):
@@ -4171,11 +4139,10 @@ def _detect_unguarded_permit(
     # contract's own permit() reverts and takes the whole call with it.
     # Wrapping the permit in try/catch, or checking the allowance first,
     # keeps the call going because the allowance is already in place.
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines):
         if func.is_view_or_pure:
             continue
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         if ALLOWANCE_READ_PATTERN.search(source):
             continue
         for match in PERMIT_CALL_PATTERN.finditer(source):
@@ -4206,7 +4173,6 @@ def _detect_unguarded_permit(
                 ),
                 line_text=lines[line_no - 1].rstrip(),
             )
-
 
 
 UINT_PARAM_NAME_PATTERN = re.compile(
@@ -4264,12 +4230,11 @@ def _detect_unchecked_param_subtraction(
     # silently becomes a huge number when amount is larger than balance.
     # If amount comes from the caller and no require / assert / if compared
     # it before the subtraction, flag the line.
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines):
         params = set(_uint_param_names(_callable_params(func.header)))
         if not params:
             continue
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         reported: set[int] = set()
         for start, end in _unchecked_block_spans(source):
             block = source[start:end]
@@ -4317,7 +4282,7 @@ def _detect_division_before_multiplication(
     # a / b * c rounds a / b down first and then scales the lost remainder up.
     # a * c / b keeps the precision. x / unit * unit is an intended round-down,
     # so a factor equal to the divisor is left alone.
-    for idx, code in enumerate(_code_only_lines(lines), start=1):
+    for idx, code in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
         stripped = code.lstrip()
@@ -4373,9 +4338,8 @@ def _detect_timestamp_deadline(
         "runs, so the deadline is always met and cannot cancel a transaction that sat "
         "in the mempool. Take the deadline from the caller instead."
     )
-    code_lines = _code_only_lines(lines)
     for start_line, end_line in _callable_spans(lines):
-        source = "\n".join(code_lines[start_line - 1 : end_line])
+        source = "\n".join(lines[start_line - 1 : end_line])
         hits: set[int] = set()
         call_spans: list[tuple[int, int]] = []
         for match in SWAP_DEADLINE_CALL_PATTERN.finditer(source):
@@ -4498,8 +4462,7 @@ def _detect_fixed_gas_call(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = line
-        if not FIXED_GAS_CALL_PATTERN.search(code):
+        if not FIXED_GAS_CALL_PATTERN.search(line):
             continue
         yield Finding(
             file_path=file_path,
@@ -4540,12 +4503,11 @@ def _detect_unsafe_param_downcast(
     # caller-supplied amount turns into a small one without a revert. A
     # require / if that compares the argument before the cast, or a SafeCast
     # helper (which is a call, not a cast), keeps the rule quiet.
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines):
         widths = _int_param_widths(_callable_params(func.header))
         if not widths:
             continue
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         params_end = _close_paren_end(source, source.find("("))
         body_start = source.find("{", params_end or 0)
         if params_end is None or body_start < 0:
@@ -4635,9 +4597,8 @@ def _detect_hardcoded_token_decimals(
     # already calls decimals(), and when the file has no ERC-20 / ERC-4626 type.
     if not _file_has_token_type(lines):
         return
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines, include_constructors=True):
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         if DECIMALS_CALL_PATTERN.search(source):
             continue
         reported: set[int] = set()
@@ -4692,7 +4653,6 @@ def _detect_erc2771_raw_msg_sender(
     if not contracts:
         return
     by_name = {c.name: c for c in contracts}
-    code_lines = _code_only_lines(lines)
     functions = list(_iter_functions(lines, include_constructors=True))
     for contract in contracts:
         if contract.name in ERC2771_BASE_NAMES:
@@ -4709,7 +4669,7 @@ def _detect_erc2771_raw_msg_sender(
         for line_no in range(contract.start_line, contract.end_line + 1):
             if line_no in skipped:
                 continue
-            code = code_lines[line_no - 1]
+            code = lines[line_no - 1]
             if not MSG_SENDER_PATTERN.search(code):
                 continue
             if FORWARDER_CHECK_PATTERN.search(code):
@@ -5045,7 +5005,7 @@ def _collect_named_type_variables(
 
 
 def _build_delete_types(lines: list[str]) -> _DeleteTypes:
-    source = "\n".join(_code_only_lines(lines))
+    source = "\n".join(lines)
     structs = _collect_structs(source)
     struct_names = set(structs)
     stripped = _blank_brace_bodies(_blank_brace_bodies(source, "struct"), "enum")
@@ -5129,7 +5089,7 @@ def _detect_delete_whole_mapping(
     types = _build_delete_types(lines)
     if not types.variables:
         return
-    source = "\n".join(_code_only_lines(lines))
+    source = "\n".join(lines)
     message = (
         "delete on a mapping has no effect; the keys and values stay. "
         "Delete each key, or bump a nonce / epoch instead of wiping the map."
@@ -5163,7 +5123,7 @@ def _detect_delete_struct_with_mapping(
     types = _build_delete_types(lines)
     if not types.variables:
         return
-    source = "\n".join(_code_only_lines(lines))
+    source = "\n".join(lines)
     message = (
         "delete of a struct does not clear mapping members; leftover keys stay. "
         "Delete each nested mapping key, or keep that data in a separate mapping."
@@ -5188,7 +5148,6 @@ def _detect_delete_struct_with_mapping(
             message=message,
             line_text=lines[target.line_number - 1].rstrip(),
         )
-
 
 
 # --- A057: ERC-4626 first deposit mints shares 1:1 when totalSupply() is 0 ---
@@ -5338,15 +5297,14 @@ def _detect_first_deposit_one_to_one(
     # assets) lets an attacker donate assets to inflate the share price, so
     # the next depositor's shares round down, possibly to zero. Virtual
     # shares / assets or dead shares locked on the first deposit stop it.
-    clean = _code_only_lines(lines)
     message = (
         "first deposit mints shares 1:1 when totalSupply() is 0, which opens "
         "the ERC-4626 inflation attack. Add a virtual shares/assets offset, or "
         "lock some dead shares on the first deposit."
     )
     reported: set[int] = set()
-    for func in _iter_functions(clean):
-        body = "\n".join(clean[func.start_line - 1 : func.end_line])
+    for func in _iter_functions(lines):
+        body = "\n".join(lines[func.start_line - 1 : func.end_line])
         params = _param_names(func.header)
         if not params or "supply" not in body.lower():
             continue
@@ -5399,13 +5357,12 @@ def _detect_unguarded_authorize_upgrade(
     # OpenZeppelin UUPS calls _authorizeUpgrade from a public upgradeTo.
     # An empty override, or one with no onlyOwner / onlyRole / msg.sender
     # check, lets anyone point the proxy at hostile code.
-    clean = _code_only_lines(lines)
     for func in _iter_functions(lines):
         if func.name.lower() not in AUTHORIZE_UPGRADE_NAMES:
             continue
         if ignore_next_lines and func.start_line in ignore_next_lines:
             continue
-        source = "\n".join(clean[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         header, _, body = source.partition("{")
         if ACCESS_MODIFIER_PATTERN.search(header):
             continue
@@ -5517,9 +5474,8 @@ def _detect_empty_catch(
     # Solidity try/catch only wraps an external call or contract creation.
     # An empty catch (including comment-only) hides the revert, so the rest of
     # the function runs as if the call succeeded.
-    code_lines = _code_only_lines(lines)
-    source = "\n".join(code_lines)
-    assembly = _assembly_lines(code_lines)
+    source = "\n".join(lines)
+    assembly = _assembly_lines(lines)
     for match in TRY_KEYWORD.finditer(source):
         open_index = _success_body_open(source, match.end())
         if open_index is None:
@@ -5778,9 +5734,8 @@ def _detect_predictable_create2_salt(
     # is public before the tx lands, so anyone can deploy to the same address.
     # Hashing those fields together does not help. A caller-chosen nonce or a
     # stored counter does.
-    code_lines = _code_only_lines(lines)
-    source = "\n".join(code_lines)
-    assembly = _assembly_lines(code_lines)
+    source = "\n".join(lines)
+    assembly = _assembly_lines(lines)
     funcs = list(_iter_functions(lines, include_constructors=True))
     reported: set[int] = set()
     for offset, salt in _iter_create2_salts(source):
@@ -5791,7 +5746,7 @@ def _detect_predictable_create2_salt(
             continue
         if CREATE2_CALL.match(source, offset) is not None and line_no not in assembly:
             continue
-        env, skip = _create2_salt_env(source, code_lines, funcs, line_no)
+        env, skip = _create2_salt_env(source, lines, funcs, line_no)
         resolved = _resolve_salt_expr(salt, env, skip)
         if not _is_weak_create2_salt(resolved):
             continue
@@ -5830,9 +5785,8 @@ def _detect_constant_create2_salt(
     # A salt of 0, bytes32(0), a hex literal, or a named constant is known
     # at compile time. Anyone can compute the CREATE2 address and deploy
     # there first. A caller-chosen nonce or a stored counter stays quiet.
-    code_lines = _code_only_lines(lines)
-    source = "\n".join(code_lines)
-    assembly = _assembly_lines(code_lines)
+    source = "\n".join(lines)
+    assembly = _assembly_lines(lines)
     funcs = list(_iter_functions(lines, include_constructors=True))
     reported: set[int] = set()
     for offset, salt in _iter_create2_salts(source):
@@ -5843,7 +5797,7 @@ def _detect_constant_create2_salt(
             continue
         if CREATE2_CALL.match(source, offset) is not None and line_no not in assembly:
             continue
-        env, skip = _create2_salt_env(source, code_lines, funcs, line_no)
+        env, skip = _create2_salt_env(source, lines, funcs, line_no)
         resolved = _resolve_salt_expr(salt, env, skip)
         if not _is_constant_create2_salt(resolved):
             continue
@@ -5892,11 +5846,10 @@ def _detect_cached_domain_separator(
     # constant, or assigned in a constructor / initialize) leaves it valid
     # after a fork, so old-chain signatures still verify. Hashing it on
     # every call, or rebuilding when block.chainid != cachedChainId, is fine.
-    code_lines = _code_only_lines(lines)
-    source = "\n".join(code_lines)
+    source = "\n".join(lines)
     if CHAINID_VS_NAME.search(source):
         return
-    assembly = _assembly_lines(code_lines)
+    assembly = _assembly_lines(lines)
     funcs = list(_iter_functions(lines, include_constructors=True))
     func_lines: set[int] = set()
     for func in funcs:
@@ -6055,7 +6008,7 @@ def _detect_eip712_domain_fields(
     # abi.encode of the domain that never passes block.chainid / address(this),
     # can be replayed after a fork or at another deployment.
     source = "\n".join(lines)
-    assembly = _assembly_lines(_code_only_lines(lines))
+    assembly = _assembly_lines(code_only_lines(lines))
     reported: set[int] = set()
     for match in KECCAK256_CALL.finditer(source):
         if _inside_string(source, match.start()):
@@ -6129,7 +6082,7 @@ def _detect_missing_eip712_prefix(
     # hash without that prefix, or with the personal_sign prefix instead,
     # produces a different digest than wallets, so signatures will not match.
     source = "\n".join(lines)
-    assembly = _assembly_lines(_code_only_lines(lines))
+    assembly = _assembly_lines(code_only_lines(lines))
     reported: set[int] = set()
     for match in KECCAK256_CALL.finditer(source):
         if _inside_string(source, match.start()):
@@ -6193,9 +6146,8 @@ def _detect_stale_signature_nonce(
     if not contracts:
         return
     functions = list(_iter_functions(lines, include_constructors=True))
-    code_lines = _code_only_lines(lines)
     sources = {
-        id(func): "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        id(func): "\n".join(lines[func.start_line - 1 : func.end_line])
         for func in functions
     }
     reported: set[int] = set()
@@ -6281,8 +6233,7 @@ def _is_flash_callback(func: _FunctionInfo) -> bool:
 
 def _flash_callback_source(lines: list[str], func: _FunctionInfo) -> str:
     """Comment- and string-stripped header plus body for a callback."""
-    clean = _code_only_lines(lines)
-    return "\n".join(clean[func.start_line - 1 : func.end_line])
+    return "\n".join(lines[func.start_line - 1 : func.end_line])
 
 
 def _callback_checks_pool(source: str) -> bool:
@@ -6452,7 +6403,6 @@ def _detect_arbitrary_eth_send(
     # is just a parameter lets anyone point the payout at themselves and drain
     # the contract. Pull to msg.sender, bind `to` to the caller or a stored
     # recipient, or restrict the function.
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines):
         if func.visibility in {"internal", "private"} or func.is_view_or_pure:
             continue
@@ -6461,7 +6411,7 @@ def _detect_arbitrary_eth_send(
         params = set(_address_param_names(_callable_params(func.header)))
         if not params:
             continue
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         rewritten = source.replace("_msgSender()", "msg.sender")
         if (
             SENDER_GUARD_PATTERN.search(rewritten) or _has_auth_check(rewritten)
@@ -6518,13 +6468,12 @@ def _detect_this_balance_as_received(
     # arrived": anyone can donate ETH first and inflate the credit. Use
     # msg.value, or snapshot the balance and subtract. Sending the balance
     # out (a sweep) is left alone, as are comparisons and view helpers.
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines, include_constructors=True):
         if func.is_view_or_pure:
             continue
         if not _header_is_payable(func.header, func.name):
             continue
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         reported: set[int] = set()
         for match in THIS_ETH_BALANCE_PATTERN.finditer(source):
             if _expr_is_subtracted(source, match.start(), match.end()):
@@ -6673,7 +6622,6 @@ def _detect_payable_multicall_delegatecall(
     # unchanged, so batching deposit() twice credits twice the ETH sent.
     # Drop payable, require msg.value == 0, or use call instead of delegatecall.
     # A single payable proxy delegatecall (no batch) is left alone.
-    code_lines = _code_only_lines(lines)
     functions = [
         func
         for func in _iter_functions(lines)
@@ -6688,7 +6636,7 @@ def _detect_payable_multicall_delegatecall(
             continue
         if ignore_next_lines and func.start_line in ignore_next_lines:
             continue
-        own = _function_code(code_lines, func)
+        own = _function_code(lines, func)
         if _rejects_msg_value(own):
             continue
         guarded = False
@@ -6696,12 +6644,12 @@ def _detect_payable_multicall_delegatecall(
             info = modifiers_by_name.get(mod)
             if info is None:
                 continue
-            if _rejects_msg_value(_function_code(code_lines, info)):
+            if _rejects_msg_value(_function_code(lines, info)):
                 guarded = True
                 break
         if guarded:
             continue
-        combined = _reachable_code(func, code_lines, by_name)
+        combined = _reachable_code(func, lines, by_name)
         if not _has_delegatecall_use(combined):
             continue
         if not (_is_batch_name(func.name) or _loop_contains_delegatecall(combined)):
@@ -7093,9 +7041,8 @@ def _detect_double_msg_value_forward(
     # msg.value stays the same after it is forwarded. A function that sends
     # call{value: msg.value} (or transfer / send of msg.value) twice can pay
     # the same ETH out twice when the contract holds enough balance.
-    code_lines = _code_only_lines(lines)
     for func in _iter_functions(lines, include_constructors=True):
-        source = "\n".join(code_lines[func.start_line - 1 : func.end_line])
+        source = "\n".join(lines[func.start_line - 1 : func.end_line])
         sites = [m.start() for m in MSG_VALUE_FORWARD_PATTERN.finditer(source)]
         if len(sites) < 2:
             continue
@@ -7166,7 +7113,7 @@ def _contract_looks_like_erc1155(lines: list[str], info: _ContractInfo) -> bool:
     """True when this contract, not the rest of the file, looks like ERC-1155."""
     if any("1155" in base for base in info.bases):
         return True
-    text = "\n".join(_code_only_lines(lines[info.start_line - 1 : info.end_line]))
+    text = "\n".join(lines[info.start_line - 1 : info.end_line])
     return any(marker in text for marker in _erc1155_markers())
 
 
@@ -7186,7 +7133,6 @@ def _detect_unsafe_erc1155_transfer(
     # out is stuck. An acceptance check in the same function (or a helper),
     # minting to address(this), and safeTransferFrom stay quiet. ERC-20 /
     # ERC-721 `_mint` in a neighbouring contract is left alone.
-    code_lines = _code_only_lines(lines)
     functions = list(_iter_functions(lines))
     by_name = _functions_by_name(functions)
     for info in _iter_contracts(lines):
@@ -7195,8 +7141,8 @@ def _detect_unsafe_erc1155_transfer(
         for func in functions:
             if not (info.start_line <= func.start_line <= info.end_line):
                 continue
-            source = _function_code(code_lines, func)
-            combined = _reachable_code(func, code_lines, by_name)
+            source = _function_code(lines, func)
+            combined = _reachable_code(func, lines, by_name)
             if ERC1155_ACCEPTANCE.search(combined):
                 continue
             for pattern, kind in (
@@ -7281,7 +7227,6 @@ def _detect_unchecked_receiver_callback(
     # a junk token and hijack it. Require operator == address(this) (this
     # contract pulled the token) or that msg.sender is the expected token.
     # A callback that only returns the magic selector is left alone.
-    code_lines = _code_only_lines(lines)
     functions = list(_iter_functions(lines))
     by_name = _functions_by_name(functions)
     for func in functions:
@@ -7289,8 +7234,8 @@ def _detect_unchecked_receiver_callback(
             continue
         if ignore_next_lines and func.start_line in ignore_next_lines:
             continue
-        source = _function_code(code_lines, func)
-        combined = _reachable_code(func, code_lines, by_name)
+        source = _function_code(lines, func)
+        combined = _reachable_code(func, lines, by_name)
         if not _source_has_side_effect(combined):
             continue
         addrs = _address_param_names(_callable_params(func.header))
@@ -7393,20 +7338,19 @@ def _detect_signature_malleability(
     # signature hashes to a new key and can be replayed. Reject s above
     # n / 2, or key the guard by the signer and nonce or by the digest.
     # A guard keyed by the digest, and a function that bounds s, stay quiet.
-    code_lines = _code_only_lines(lines)
     functions = list(_iter_functions(lines, include_constructors=True))
     by_name = _functions_by_name(functions)
     for func in functions:
-        source = _function_code(code_lines, func)
+        source = _function_code(lines, func)
         sig_names = _bytes_signature_params(func.header)
         offset = _keyed_by_signature_bytes(source, sig_names)
         if offset is None:
             continue
-        combined = _reachable_code(func, code_lines, by_name)
+        combined = _reachable_code(func, lines, by_name)
         callers = [
-            _function_code(code_lines, other)
+            _function_code(lines, other)
             for other in functions
-            if other is not func and _calls_function(_function_code(code_lines, other), func.name)
+            if other is not func and _calls_function(_function_code(lines, other), func.name)
         ]
         evidence = "\n".join([combined, *callers])
         if not ECRECOVER_PATTERN.search(evidence):
@@ -7470,7 +7414,6 @@ def _detect_unchecked_tokens_received(
     # require(msg.sender == token) can be faked. An operator check is not
     # enough: the fake token chooses the operator. A hook that only returns
     # is left alone.
-    code_lines = _code_only_lines(lines)
     functions = list(_iter_functions(lines))
     by_name = _functions_by_name(functions)
     # Overloads share the name; the header looks like a call, so skip them
@@ -7485,8 +7428,8 @@ def _detect_unchecked_tokens_received(
             continue
         if ignore_next_lines and func.start_line in ignore_next_lines:
             continue
-        source = _function_code(code_lines, func)
-        combined = _reachable_code(func, code_lines, helpers)
+        source = _function_code(lines, func)
+        combined = _reachable_code(func, lines, helpers)
         if not _source_has_side_effect(combined):
             continue
         if _tokens_received_checks_token(source):
@@ -7636,7 +7579,6 @@ def _detect_strict_balance_equality(
     # Tokens can be sent to any address, and selfdestruct or a block reward
     # pushes ETH past a reverting receive. One extra wei makes `==` false
     # forever, so a check that gates a withdrawal or a phase change locks up.
-    code_lines = _code_only_lines(lines)
     spans = [
         (item.start_line, item.end_line)
         for item in (
@@ -7646,7 +7588,7 @@ def _detect_strict_balance_equality(
     ]
     reported: set[int] = set()
     for start_line, end_line in sorted(spans):
-        source = "\n".join(code_lines[start_line - 1 : end_line])
+        source = "\n".join(lines[start_line - 1 : end_line])
         for offset, operator in _iter_strict_balance_checks(source):
             line_no = start_line + source[:offset].count("\n")
             if ignore_next_lines and line_no in ignore_next_lines:
@@ -7744,6 +7686,8 @@ _DETECTORS = (
 )
 
 
+# These two check the text of a type string or a prefix, so they need the literals.
+_READS_STRINGS = frozenset({_detect_eip712_domain_fields, _detect_missing_eip712_prefix})
 
 _DETECTOR_CODE = {
     _detect_tx_origin: "A001",
@@ -7833,7 +7777,6 @@ def format_timings(timings: dict[str, float]) -> str:
     return "timings: " + ", ".join(parts)
 
 
-
 def scan_paths(
     paths: Iterable[str],
     include: Sequence[str] | None = None,
@@ -7911,48 +7854,36 @@ def _scan_one(item: tuple[Path, str, bool]) -> tuple[list[Finding], dict[str, fl
     return file_findings, file_timings or {}
 
 
-def _with_original_line_text(findings: list[Finding], original: list[str]) -> list[Finding]:
-    """Point each finding at the original source line, comments included."""
-    restored: list[Finding] = []
-    for finding in findings:
-        idx = finding.line_number - 1
-        if 0 <= idx < len(original):
-            text = original[idx].rstrip()
-            if finding.line_text != text:
-                finding = replace(finding, line_text=text)
-        restored.append(finding)
-    return restored
-
-
 def scan_source(
     content: str,
     file_path: Path,
     timings: dict[str, float] | None = None,
 ) -> list[Finding]:
     """Run every detector on one file's text and apply its ignore directives."""
-    original = content.splitlines()
-    file_ignore = parse_ignore_file(original)
+    raw_lines = content.splitlines()
+    lines = code_only_lines(raw_lines)
+    file_ignore = parse_ignore_file(raw_lines)
     if file_ignore is not None and not file_ignore.codes:
         # Whole file opted out; skip running any detector.
         return []
-    # Directives live in comments, so they are read from the original lines.
+    # Build ignore set: for any line containing the directive, ignore the next line index.
     ignore_next_lines: set[int] = set()
-    for idx, line in enumerate(original, start=1):
+    for idx, line in enumerate(raw_lines, start=1):
         if "sibaudit:ignore-next-line" in line:
             ignore_next_lines.add(idx + 1)
 
-    lines = without_comments(original)
     file_findings: list[Finding] = []
     for detector in _DETECTORS:
-        if timings is None:
-            file_findings.extend(detector(lines, file_path, ignore_next_lines))
-            continue
+        view = without_comments(raw_lines) if detector in _READS_STRINGS else lines
         started = time.perf_counter()
-        file_findings.extend(detector(lines, file_path, ignore_next_lines))
-        elapsed = time.perf_counter() - started
-        code = _DETECTOR_CODE[detector]
-        timings[code] = timings.get(code, 0.0) + elapsed
-    file_findings = _with_original_line_text(file_findings, original)
+        file_findings.extend(detector(view, file_path, ignore_next_lines))
+        if timings is not None:
+            code = _DETECTOR_CODE[detector]
+            timings[code] = timings.get(code, 0.0) + time.perf_counter() - started
+    # Rules see blanked lines; a report shows the line as it is in the file.
+    file_findings = [
+        replace(f, line_text=raw_lines[f.line_number - 1].rstrip()) for f in file_findings
+    ]
     if file_ignore is not None:
         file_findings = [f for f in file_findings if not file_ignore.covers(f.code)]
     return file_findings

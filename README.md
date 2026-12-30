@@ -550,7 +550,7 @@ Use it as a GitHub Action
 
 Comments
 
-Comments are stripped once per file, then every rule reads that same source. A pattern that exists only in a `//` or `/* ... */` comment is not a finding. String literals keep their text, so a URL with `//` is not treated as a comment. Reports still print the original line, including any trailing comment.
+Comments are stripped once per file, then every rule reads that same source. A pattern that exists only in a `//` or `/* ... */` comment is not a finding. A `//` inside a string, such as a URL, is not a comment. Text inside a string is not code either: `require(ok, "tx.origin is banned")` is not a use of `tx.origin`. The few rules that check a literal, such as an EIP-712 type string, still read it. Reports still print the original line, including any trailing comment.
 
 Ignoring one line
 

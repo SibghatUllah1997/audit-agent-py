@@ -4,6 +4,9 @@
 - Comments are stripped once before any rule runs, so a `tx.origin` or `delegatecall` that lives only in a `//` or `/* */` comment is no longer flagged. A `//` inside a string (a URL, for example) is left alone, and the report still prints the original line.
 - Rules no longer each skip comments on their own. That had missed block comments and skipped real code that shared a line with `/* ... */`.
 - Marked the shared comment-free source step complete on the roadmap.
+- Text inside a string is no longer read as code. Words like `selfdestruct` or `block.timestamp` in a revert message, and version numbers in an import path, used to be findings. That was 71 of the 2,046 findings on the contracts of OpenZeppelin, solmate, and Uniswap v2 and v3, counting the A005 fix below, and nothing new shows up. Only the rules that check a literal, such as an EIP-712 type string, still see it.
+- A005 no longer takes the type of an unnamed parameter for its name.
+- A comment between two words now leaves a space, so `uint/* wei */x` is not read as `uintx`.
 
 ## 2026-12-29
 - Added rule A076 to flag `==` / `!=` against `address(this).balance` or `balanceOf(address(this))`, directly or through a local. Anyone can donate a wei, so the check can be broken for good. `>=`, a comparison with zero, tracked accounting, and a before/after comparison stay quiet. Added a sample to `examples/Vulnerable.sol` and a fix hint. Marked day 112 complete.

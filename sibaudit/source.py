@@ -2,8 +2,8 @@
 
 Line count is preserved so findings still point at the original line. String
 literals stay, including a `//` or `/*` that sits inside quotes (a URL, for
-example). `code_only_lines` also blanks string interiors; use that when a
-pattern must not match text that is only in a string.
+example). `code_only_lines` also blanks string interiors, and that is the view
+rules get by default. Only a rule that has to read a literal gets the other one.
 """
 
 from __future__ import annotations
@@ -63,10 +63,16 @@ def _mask(lines: list[str], *, drop_strings: bool) -> list[str]:
             if char == "/" and nxt == "*":
                 in_block = True
                 i += 2
+                if "*/" in line[i:]:
+                    # `uint/* wei */x` is two words, not `uintx`.
+                    chars.append(" ")
                 continue
             if char in {'"', "'"}:
                 quote = char
             chars.append(char)
             i += 1
+        if quote and drop_strings:
+            # Not valid Solidity, but the next line is still code.
+            chars.append(quote)
         out.append("".join(chars))
     return out

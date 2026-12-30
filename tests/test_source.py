@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from sibaudit.rules import RULES, Rule
 from sibaudit.scanner import scan_source
 from sibaudit.source import code_only_lines, without_comments
 
@@ -111,3 +114,51 @@ contract C {
 }
 """
     assert any(f.code == "A006" for f in _scan(source))
+
+
+def test_comment_between_two_words_leaves_a_space() -> None:
+    assert without_comments(["uint/* wei */x;"]) == ["uint x;"]
+    assert code_only_lines(["a = b/* c */;"]) == ["a = b ;"]
+
+
+def test_unclosed_string_does_not_swallow_the_next_line() -> None:
+    assert code_only_lines(['s = "open', "x = 1;"]) == ['s = ""', "x = 1;"]
+
+
+def test_text_in_a_string_is_not_code() -> None:
+    source = """pragma solidity 0.8.20;
+import "@openzeppelin/contracts-4.9.3/token/ERC20/IERC20.sol";
+contract C {
+    function f(uint256 a) external pure {
+        require(a > 0, "tx.origin, block.timestamp and selfdestruct(x) are banned");
+        revert("x.delegatecall(y) with 2300 gas, blockhash(1)");
+    }
+}
+"""
+    assert _scan(source) == []
+
+
+def test_unnamed_parameter_does_not_shadow() -> None:
+    source = """pragma solidity 0.8.20;
+abstract contract C {
+    function supply()
+        external view virtual returns (uint256);
+    function mint(uint256 /* amount */, address to) external virtual;
+}
+"""
+    assert "A005" not in {f.code for f in _scan(source)}
+
+
+NOISE = "tx.origin; block.timestamp } { selfdestruct(a); x.delegatecall(y); 123 \" ' require(ok)"
+
+
+@pytest.mark.parametrize("rule", RULES, ids=lambda rule: rule.code)
+def test_comments_change_no_rule(rule: Rule) -> None:
+    # Whatever a comment says, it can neither trigger a rule nor silence one.
+    def found(source: str) -> list[tuple[int, str]]:
+        return sorted((f.line_number, f.code) for f in _scan(source))
+
+    for sample in (rule.flagged, rule.fixed):
+        lines = sample.splitlines()
+        assert found("\n".join(f"{line} // {NOISE}" for line in lines)) == found(sample)
+        assert found("\n".join(f"/* {NOISE} */ {line}" for line in lines)) == found(sample)
