@@ -421,19 +421,13 @@ def _iter_solidity_files(
                         yield sub
 
 
-def _without_line_comment(line: str) -> str:
-    # Comments are stripped before any rule runs. A leftover "//" is inside a
-    # string (a URL, for example) and must stay.
-    return line
-
-
 def _iter_functions(
     lines: list[str], *, include_constructors: bool = False
 ) -> Iterator[_FunctionInfo]:
     n = len(lines)
     i = 0
     while i < n:
-        match = CALLABLE_START_PATTERN.search(_without_line_comment(lines[i]))
+        match = CALLABLE_START_PATTERN.search(lines[i])
         if not match:
             i += 1
             continue
@@ -446,7 +440,7 @@ def _iter_functions(
         is_proto = False
         j = i
         while j < n:
-            piece = _without_line_comment(lines[j])
+            piece = lines[j]
             header_chunks.append(piece)
             for ch in piece:
                 if ch == "(":
@@ -473,7 +467,7 @@ def _iter_functions(
         end_i = body_open_i
         k = body_open_i
         while k < n:
-            piece = _without_line_comment(lines[k])
+            piece = lines[k]
             for ch in piece:
                 if ch == "{":
                     brace += 1
@@ -504,7 +498,7 @@ def _iter_functions(
 
 
 def _looks_like_state_write(line: str) -> bool:
-    stripped = _without_line_comment(line).strip()
+    stripped = line.strip()
     if not stripped:
         return False
     if TYPE_DECL_HEAD_PATTERN.match(stripped):
@@ -542,7 +536,7 @@ def _detect_tx_origin_auth_comparison(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = _without_line_comment(line)
+        code = line
         if not TX_ORIGIN_COMPARE_PATTERN.search(code):
             continue
         if TX_ORIGIN_VS_SENDER_PATTERN.search(code):
@@ -596,19 +590,11 @@ def _detect_pre_08_unchecked_arithmetic(
     if not _is_pre_0_8_solidity(lines):
         return
     severity = "MEDIUM"
-    in_block_comment = False
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        if "/*" in line:
-            in_block_comment = True
-        if in_block_comment and "*/" in line:
-            in_block_comment = False
-            continue
-        if in_block_comment:
-            continue
         stripped = line.strip()
-        if not stripped or stripped.startswith("//") or stripped.startswith("pragma "):
+        if not stripped or stripped.startswith("pragma "):
             continue
         if "++" in line or "--" in line:
             continue
@@ -716,7 +702,7 @@ def _detect_state_var_shadowing(
 
     # First pass: gather state variables
     for raw in lines:
-        code = _without_line_comment(raw)
+        code = raw
         line = code.strip()
         depth_before = brace_depth
         brace_depth += code.count("{")
@@ -800,12 +786,6 @@ def _detect_block_timestamp_usage(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        stripped = line.strip()
-        if not stripped or stripped.startswith("//"):
-            continue
-        # Skip one-line block comments
-        if "/*" in line and "*/" in line:
-            continue
         if TIMESTAMP_PATTERN.search(line):
             yield Finding(
                 file_path=file_path,
@@ -831,7 +811,7 @@ def _detect_missing_access_control(
         if func.visibility in {"internal", "private"}:
             continue
         body = "\n".join(
-            _without_line_comment(lines[idx])
+            lines[idx]
             for idx in range(func.start_line - 1, func.end_line)
         )
         name_hit = func.name.lower() in SENSITIVE_FUNC_NAMES
@@ -914,7 +894,7 @@ def _detect_tx_gasprice_usage(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        if GASPRICE_PATTERN.search(_without_line_comment(line)):
+        if GASPRICE_PATTERN.search(line):
             yield Finding(
                 file_path=file_path,
                 line_number=idx,
@@ -933,15 +913,9 @@ def _detect_blockhash_misuse(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        stripped = line.strip()
-        if not stripped or stripped.startswith("//"):
+        if not BLOCKHASH_CALL_PATTERN.search(line):
             continue
-        if "/*" in line and "*/" in line:
-            continue
-        code = _without_line_comment(line)
-        if not BLOCKHASH_CALL_PATTERN.search(code):
-            continue
-        if BLOCKHASH_CURRENT_PATTERN.search(code):
+        if BLOCKHASH_CURRENT_PATTERN.search(line):
             message = "blockhash(block.number) is always zero and cannot seed randomness."
         else:
             message = (
@@ -962,13 +936,8 @@ YUL_PREVRANDAO_PATTERN = re.compile(r"(?<![\w.])(?P<field>prevrandao|difficulty)
 ASSEMBLY_START_PATTERN = re.compile(r"\bassembly\b[^{;]*\{")
 
 
-def _lines_without_comments(lines: list[str]) -> list[str]:
-    """Blank line and block comments, keeping string literals and line count."""
-    return without_comments(lines)
-
-
 def _code_only_lines(lines: list[str]) -> list[str]:
-    """Blank out comments (line and block) and string literals, keeping line count."""
+    """Blank string interiors. Comments are already gone before rules run."""
     return code_only_lines(lines)
 
 
@@ -1985,7 +1954,7 @@ def _detect_events_missing_critical_params(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = _without_line_comment(line)
+        code = line
         match = EVENT_DECL_PATTERN.search(code)
         if not match:
             continue
@@ -2017,7 +1986,7 @@ def _detect_assert_misuse(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        match = ASSERT_CALL_PATTERN.search(_without_line_comment(line))
+        match = ASSERT_CALL_PATTERN.search(line)
         if match and USER_INPUT_PATTERN.search(match.group("expr")):
             yield Finding(
                 file_path=file_path,
@@ -2034,7 +2003,7 @@ def _struct_body_lines(lines: list[str]) -> set[int]:
     inside: set[int] = set()
     depth = 0
     for idx, line in enumerate(lines, start=1):
-        code = _without_line_comment(line)
+        code = line
         if depth == 0 and STRUCT_START_PATTERN.search(code):
             depth = code.count("{") - code.count("}")
             continue
@@ -2050,7 +2019,7 @@ def _is_assigned(name: str, lines: list[str], start: int, end: int, skip: int) -
     for lineno in range(start, end + 1):
         if lineno == skip:
             continue
-        code = _without_line_comment(lines[lineno - 1])
+        code = lines[lineno - 1]
         if assign.search(code) or tuple_assign.search(code):
             return True
     return False
@@ -2069,7 +2038,7 @@ def _detect_uninitialized_address(
             continue
         if idx in struct_lines:
             continue
-        match = ADDRESS_DECL_NO_INIT_PATTERN.match(_without_line_comment(line))
+        match = ADDRESS_DECL_NO_INIT_PATTERN.match(line)
         if not match:
             continue
         name = match.group("name")
@@ -2118,11 +2087,7 @@ def _has_zero_address_check(body: str, name: str) -> bool:
 
 
 def _function_source(lines: list[str], func: _FunctionInfo) -> str:
-    """Join a function header and body with line comments stripped."""
-    return "\n".join(
-        _without_line_comment(lines[index])
-        for index in range(func.start_line - 1, func.end_line)
-    )
+    return "\n".join(lines[func.start_line - 1 : func.end_line])
 
 
 def _enum_body_lines(lines: list[str]) -> set[int]:
@@ -2130,7 +2095,7 @@ def _enum_body_lines(lines: list[str]) -> set[int]:
     inside: set[int] = set()
     depth = 0
     for idx, line in enumerate(lines, start=1):
-        code = _without_line_comment(line)
+        code = line
         if depth == 0 and ENUM_START_PATTERN.search(code):
             depth = code.count("{") - code.count("}")
             continue
@@ -2162,20 +2127,15 @@ def _detect_magic_numbers(
         if idx in enum_lines:
             continue
         stripped = line.strip()
-        if not stripped or stripped.startswith("//"):
+        if not stripped:
             continue
-        if "/*" in line and "*/" in line:
+        if PRAGMA_OR_IMPORT_PATTERN.match(line):
             continue
-        code = _without_line_comment(line)
-        if not code.strip():
-            continue
-        if PRAGMA_OR_IMPORT_PATTERN.match(code):
-            continue
-        if CONSTANT_OR_IMMUTABLE_PATTERN.search(code):
+        if CONSTANT_OR_IMMUTABLE_PATTERN.search(line):
             continue
         literals = [
             match.group("lit")
-            for match in MAGIC_LITERAL_PATTERN.finditer(code)
+            for match in MAGIC_LITERAL_PATTERN.finditer(line)
             if not _is_trivial_number(match.group("lit"))
         ]
         if not literals:
@@ -2216,7 +2176,7 @@ def _detect_missing_zero_address_check(
             for lineno in range(func.start_line, func.end_line + 1):
                 if ignore_next_lines and lineno in ignore_next_lines:
                     continue
-                code = _without_line_comment(lines[lineno - 1])
+                code = lines[lineno - 1]
                 match = store.search(code)
                 if not match:
                     continue
@@ -2251,7 +2211,7 @@ def _state_level_lines(lines: list[str]) -> list[str]:
     for func in _iter_functions(lines, include_constructors=True):
         inside.update(range(func.start_line, func.end_line + 1))
     return [
-        _without_line_comment(line)
+        line
         for idx, line in enumerate(lines, start=1)
         if idx not in inside
     ]
@@ -2286,13 +2246,13 @@ def _detect_constructor_external_calls(
         typed_names = state_names | _contract_typed_names(source)
         body_start = func.start_line
         for lineno in range(func.start_line, func.end_line + 1):
-            if "{" in _without_line_comment(lines[lineno - 1]):
+            if "{" in lines[lineno - 1]:
                 body_start = lineno
                 break
         for lineno in range(body_start, func.end_line + 1):
             if ignore_next_lines and lineno in ignore_next_lines:
                 continue
-            code = _without_line_comment(lines[lineno - 1])
+            code = lines[lineno - 1]
             if lineno == body_start:
                 code = code.split("{", 1)[1]
             kind = _external_call_kind(code, typed_names)
@@ -2341,7 +2301,7 @@ def _iter_contracts(lines: list[str]) -> Iterator[_ContractInfo]:
     n = len(lines)
     i = 0
     while i < n:
-        match = TYPE_START_PATTERN.search(_without_line_comment(lines[i]))
+        match = TYPE_START_PATTERN.search(lines[i])
         if not match:
             i += 1
             continue
@@ -2350,7 +2310,7 @@ def _iter_contracts(lines: list[str]) -> Iterator[_ContractInfo]:
         is_proto = False
         j = i
         while j < n:
-            piece = _without_line_comment(lines[j])
+            piece = lines[j]
             header_chunks.append(piece)
             if "{" in piece:
                 body_open_i = j
@@ -2367,7 +2327,7 @@ def _iter_contracts(lines: list[str]) -> Iterator[_ContractInfo]:
         end_i = body_open_i
         k = body_open_i
         while k < n:
-            piece = _without_line_comment(lines[k])
+            piece = lines[k]
             for ch in piece:
                 if ch == "{":
                     brace += 1
@@ -2413,12 +2373,12 @@ def _args_from_open_paren(lines: list[str], line_idx: int, open_col: int) -> str
 
     Reads following lines when the parenthesis group is not closed on the first.
     """
-    text = _without_line_comment(lines[line_idx])
+    text = lines[line_idx]
     args = _extract_paren_args(text, open_col)
     i = line_idx
     while args is None and i + 1 < len(lines):
         i += 1
-        text += "\n" + _without_line_comment(lines[i])
+        text += "\n" + lines[i]
         args = _extract_paren_args(text, open_col)
     return args
 
@@ -2530,7 +2490,7 @@ def _detect_payable_without_withdraw(
                 continue
             family_source_parts.append(
                 "\n".join(
-                    _without_line_comment(lines[idx])
+                    lines[idx]
                     for idx in range(member.start_line - 1, member.end_line)
                 )
             )
@@ -2562,7 +2522,7 @@ def _iter_modifiers(lines: list[str]) -> Iterator[_ModifierInfo]:
     n = len(lines)
     i = 0
     while i < n:
-        match = MODIFIER_START_PATTERN.search(_without_line_comment(lines[i]))
+        match = MODIFIER_START_PATTERN.search(lines[i])
         if not match:
             i += 1
             continue
@@ -2571,7 +2531,7 @@ def _iter_modifiers(lines: list[str]) -> Iterator[_ModifierInfo]:
         is_proto = False
         j = i
         while j < n:
-            piece = _without_line_comment(lines[j])
+            piece = lines[j]
             header_chunks.append(piece)
             if "{" in piece:
                 body_open_i = j
@@ -2588,7 +2548,7 @@ def _iter_modifiers(lines: list[str]) -> Iterator[_ModifierInfo]:
         end_i = body_open_i
         k = body_open_i
         while k < n:
-            piece = _without_line_comment(lines[k])
+            piece = lines[k]
             for ch in piece:
                 if ch == "{":
                     brace += 1
@@ -2616,7 +2576,7 @@ def _is_owner_modifier_name(name: str) -> bool:
 
 def _modifier_source(lines: list[str], modifier: _ModifierInfo) -> str:
     return "\n".join(
-        _without_line_comment(lines[idx])
+        lines[idx]
         for idx in range(modifier.start_line - 1, modifier.end_line)
     )
 
@@ -2772,7 +2732,7 @@ def _detect_stipend_ether_send(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = _without_line_comment(line)
+        code = line
         if not code.strip():
             continue
         for match in ETHER_SEND_PATTERN.finditer(code):
@@ -2952,16 +2912,12 @@ def _arg_is_dynamic(arg: str, dynamic_names: set[str]) -> bool:
     return False
 
 
-def _comment_stripped_source(lines: list[str]) -> str:
-    return "\n".join(_without_line_comment(line) for line in lines)
-
-
 def _detect_encode_packed_collision(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
     # abi.encodePacked concatenates without a length prefix, so two dynamic
     # values can be split more than one way and still hash to the same digest.
-    source = _comment_stripped_source(lines)
+    source = "\n".join(lines)
     state_names = _dynamic_names_in("\n".join(_state_level_lines(lines)))
     functions = list(_iter_functions(lines, include_constructors=True))
     for match in ENCODE_PACKED_PATTERN.finditer(source):
@@ -3396,9 +3352,7 @@ def _callable_spans(lines: list[str]) -> list[tuple[int, int]]:
 
 
 def _span_source(lines: list[str], start_line: int, end_line: int) -> str:
-    return "\n".join(
-        _without_line_comment(lines[index]) for index in range(start_line - 1, end_line)
-    )
+    return "\n".join(lines[start_line - 1 : end_line])
 
 
 def _this_code_length_ranges(source: str) -> list[tuple[int, int]]:
@@ -3478,7 +3432,7 @@ ERC20_ARG_COUNTS = {"transfer": 2, "transferFrom": 3, "approve": 2}
 
 def _erc20_names(lines: list[str]) -> set[str]:
     """Names declared with an ERC-20 type (IERC20, ERC20, IERC20Metadata, ...)."""
-    text = _comment_stripped_source(lines)
+    text = "\n".join(lines)
     return {match.group("name") for match in ERC20_TYPED_NAME_PATTERN.finditer(text)}
 
 
@@ -3592,7 +3546,7 @@ def _detect_unlimited_erc20_approve(
     # spender the whole balance, including tokens received later. A finite
     # amount, or a permit with a deadline, keeps the allowance bounded.
     token_names = _erc20_names(lines)
-    unlimited = _unlimited_names(_comment_stripped_source(lines))
+    unlimited = _unlimited_names("\n".join(lines))
     for start_line, end_line in _callable_spans(lines):
         source = _span_source(lines, start_line, end_line)
         for match in ERC20_CALL_PATTERN.finditer(source):
@@ -3787,12 +3741,12 @@ def _detect_floating_pragma(
     # across compiler versions.
     if _is_non_production_file(file_path):
         return
-    if not any(CONTRACT_OR_LIBRARY_PATTERN.match(_without_line_comment(raw)) for raw in lines):
+    if not any(CONTRACT_OR_LIBRARY_PATTERN.match(raw) for raw in lines):
         return
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        match = SOLIDITY_PRAGMA_PATTERN.match(_without_line_comment(line))
+        match = SOLIDITY_PRAGMA_PATTERN.match(line)
         if not match:
             continue
         spec = match.group("spec").strip()
@@ -3829,7 +3783,7 @@ ERC4626_ARG_COUNTS = {"deposit": 2, "mint": 2, "withdraw": 3, "redeem": 3}
 
 def _erc4626_names(lines: list[str]) -> set[str]:
     """Names declared with an ERC-4626 type (IERC4626, ERC4626, ...)."""
-    text = _comment_stripped_source(lines)
+    text = "\n".join(lines)
     return {match.group("name") for match in ERC4626_TYPED_NAME_PATTERN.finditer(text)}
 
 
@@ -4544,7 +4498,7 @@ def _detect_fixed_gas_call(
     for idx, line in enumerate(lines, start=1):
         if ignore_next_lines and idx in ignore_next_lines:
             continue
-        code = _without_line_comment(line)
+        code = line
         if not FIXED_GAS_CALL_PATTERN.search(code):
             continue
         yield Finding(
@@ -4645,7 +4599,7 @@ def _file_has_token_type(lines: list[str]) -> bool:
     """True when the file declares an ERC-20 or ERC-4626 typed name."""
     if _erc20_names(lines):
         return True
-    return bool(IERC4626_TYPED_NAME_PATTERN.search(_comment_stripped_source(lines)))
+    return bool(IERC4626_TYPED_NAME_PATTERN.search("\n".join(lines)))
 
 
 def _is_eth_unit_scale(source: str, end: int) -> bool:
@@ -6100,8 +6054,7 @@ def _detect_eip712_domain_fields(
     # contract. A typehash without chainId / verifyingContract, or an
     # abi.encode of the domain that never passes block.chainid / address(this),
     # can be replayed after a fork or at another deployment.
-    code_lines = _lines_without_comments(lines)
-    source = "\n".join(code_lines)
+    source = "\n".join(lines)
     assembly = _assembly_lines(_code_only_lines(lines))
     reported: set[int] = set()
     for match in KECCAK256_CALL.finditer(source):
@@ -6175,8 +6128,7 @@ def _detect_missing_eip712_prefix(
     # domainSeparator, structHash)). Packing the separator and the struct
     # hash without that prefix, or with the personal_sign prefix instead,
     # produces a different digest than wallets, so signatures will not match.
-    code_lines = _lines_without_comments(lines)
-    source = "\n".join(code_lines)
+    source = "\n".join(lines)
     assembly = _assembly_lines(_code_only_lines(lines))
     reported: set[int] = set()
     for match in KECCAK256_CALL.finditer(source):

@@ -59,6 +59,22 @@ def test_ignores_checked_call_with_require(tmp_path: Path) -> None:
     assert not any(f.code == "A002" for f in findings)
 
 
+def test_commented_delegatecall_and_selfdestruct_are_ignored(tmp_path: Path) -> None:
+    code = """
+    // SPDX-License-Identifier: MIT
+    pragma solidity ^0.8.20;
+    contract Quiet {
+        function j(address target, bytes calldata data) external {
+            // (bool ok, ) = target.delegatecall(data);
+            /* selfdestruct(payable(target)); */
+        }
+    }
+    """.strip()
+    write(tmp_path, "Quiet.sol", code)
+    findings = scan_paths([str(tmp_path)])
+    assert not any(f.code in {"A003", "A004"} for f in findings)
+
+
 def test_flags_delegatecall_usage_even_if_checked(tmp_path: Path) -> None:
     code = """
     // SPDX-License-Identifier: MIT

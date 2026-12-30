@@ -128,3 +128,14 @@ def test_comment_literal_is_ignored(tmp_path: Path) -> None:
         "}"
     )
     assert not _scan(tmp_path, body)
+
+
+def test_literal_after_a_same_line_block_comment_is_flagged(tmp_path: Path) -> None:
+    body = (
+        "function feeOn(uint256 amount) external pure returns (uint256) {\n"
+        "    /* basis points */ return amount * 25 / 10000;\n"
+        "}"
+    )
+    findings = _scan(tmp_path, body)
+    assert len(findings) == 1
+    assert "25" in findings[0].message

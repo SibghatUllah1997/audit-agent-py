@@ -30,6 +30,15 @@ def test_ignores_blockhash_in_comment(tmp_path: Path) -> None:
     assert not any(f.code == "A013" for f in findings)
 
 
+def test_blockhash_after_a_same_line_block_comment_is_flagged(tmp_path: Path) -> None:
+    body = (
+        "function f() external view returns (bytes32) { "
+        "/* hint */ return blockhash(block.number); }"
+    )
+    findings = _scan(tmp_path, body)
+    assert any(f.code == "A013" and "always zero" in f.message for f in findings)
+
+
 def test_ignore_directive_skips_blockhash(tmp_path: Path) -> None:
     body = "// sibaudit:ignore-next-line\nbytes32 h = blockhash(block.number - 1);"
     findings = _scan(tmp_path, body)
