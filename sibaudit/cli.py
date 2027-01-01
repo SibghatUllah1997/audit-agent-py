@@ -23,9 +23,11 @@ from .filters import (
     FilterError,
     apply_filters,
     parse_codes,
+    parse_confidence,
     parse_fail_on,
     parse_severity,
     should_fail,
+    split_by_confidence,
 )
 from .gitlab import format_gitlab
 from .groupby import GroupByError, format_grouped_text, parse_group_by
@@ -34,7 +36,7 @@ from .limits import MaxFindingsError, cap_findings, format_cap_note, parse_max_f
 from .markdown import format_markdown
 from .ndjson import format_ndjson
 from .report import format_github_annotations, format_html, format_summary
-from .rules import format_explain, format_rule_list, get_rule
+from .rules import confidence_of, format_explain, format_rule_list, get_rule
 from .sarif import format_sarif
 from .scanner import Finding, format_timings, scan_paths
 from .sonarqube import format_sonarqube
@@ -151,6 +153,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         metavar="LEVEL",
         default=None,
         help="Hide findings below this severity (LOW, MEDIUM, or HIGH).",
+    )
+    parser.add_argument(
+        "--min-confidence",
+        metavar="LEVEL",
+        default=None,
+        help=(
+            "Hide findings from rules below this confidence (default: MEDIUM). LOW also "
+            "shows style rules. A rule named in --only or in the config is always shown."
+        ),
     )
     parser.add_argument(
         "--only",
@@ -405,16 +416,29 @@ def main(argv: list[str] | None = None) -> None:
                 pass
     findings = apply_config(findings, config)
     try:
+        only = parse_codes(_flag_or_env(ns.only, "SIBAUDIT_ONLY"))
         findings = apply_filters(
             findings,
             min_severity=parse_severity(ns.min_severity or os.environ.get("SIBAUDIT_MIN_SEVERITY")),
-            only=parse_codes(_flag_or_env(ns.only, "SIBAUDIT_ONLY")),
+            only=only,
             except_codes=parse_codes(_flag_or_env(ns.except_codes, "SIBAUDIT_EXCEPT")),
+        )
+        min_confidence = parse_confidence(
+            ns.min_confidence or os.environ.get("SIBAUDIT_MIN_CONFIDENCE")
+        )
+        findings, hidden = split_by_confidence(
+            findings, min_confidence, asked_for={*only, *config.rules}
         )
         fail_on = parse_fail_on(ns.fail_on or os.environ.get("SIBAUDIT_FAIL_ON"))
     except FilterError as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
+    if hidden and not _quiet_wanted(ns.quiet):
+        print(
+            f"note: {hidden} finding{'' if hidden == 1 else 's'} below {min_confidence} "
+            "confidence hidden; --min-confidence LOW shows everything",
+            file=sys.stderr,
+        )
     try:
         sort_mode = parse_sort(ns.sort if ns.sort is not None else os.environ.get("SIBAUDIT_SORT"))
     except SortError as exc:
@@ -650,6 +674,7 @@ def _write_findings(
                 "line_number": f.line_number,
                 "code": f.code,
                 "severity": f.severity,
+                "confidence": confidence_of(f.code),
                 "message": f.message,
             }
             if f.suggestion:

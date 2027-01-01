@@ -3,6 +3,7 @@
 #
 # false turns a rule off. A severity string (HIGH, MEDIUM, LOW) changes
 # the level of every finding from that rule. A table can set both.
+# A006, A017 and A023 are hidden by default; naming one here shows it.
 
 [rules]
 A017 = false

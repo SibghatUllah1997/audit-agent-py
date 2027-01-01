@@ -10,6 +10,7 @@ from pathlib import Path
 from . import __version__
 from .baseline import normalize_line_text
 from .report import relative_display_path
+from .rules import confidence_of
 from .scanner import Finding
 
 
@@ -29,6 +30,7 @@ def _record(path: str, finding: Finding) -> dict[str, object]:
         "version": __version__,
         "rule": finding.code,
         "severity": finding.severity,
+        "confidence": confidence_of(finding.code),
         "path": path,
         "line": max(finding.line_number, 1),
         "message": finding.message,

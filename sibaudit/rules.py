@@ -32,6 +32,9 @@ class Rule:
     rationale: str
     flagged: str
     fixed: str
+    # How often a finding is a real problem, not how bad it would be. HIGH: nearly always.
+    # MEDIUM: a person has to look. LOW: mostly style, hidden unless asked for.
+    confidence: str = "MEDIUM"
 
 
 def _sol(body: str, header: str = HEADER) -> str:
@@ -74,6 +77,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A002",
         severity="MEDIUM",
+        confidence="HIGH",
         title="Low-level call whose result is never checked",
         rationale=(
             "`.call` and `.send` return `false` instead of reverting when the callee fails. "
@@ -204,6 +208,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A006",
         severity="MEDIUM",
+        confidence="LOW",
         title="`block.timestamp` / `now` usage",
         rationale=(
             "Block producers can nudge the timestamp by a few seconds. That is fine for "
@@ -262,6 +267,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A008",
         severity="HIGH",
+        confidence="HIGH",
         title="External call before the state it relies on is updated (reentrancy)",
         rationale=(
             "If storage is updated after an external call, the callee can re-enter "
@@ -452,6 +458,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A014",
         severity="HIGH",
+        confidence="HIGH",
         title="`tx.origin` used in an authorization comparison",
         rationale=(
             "Checking `tx.origin == owner` lets any contract the owner interacts with act "
@@ -551,6 +558,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A017",
         severity="LOW",
+        confidence="LOW",
         title="Numeric literal that is not a named constant",
         rationale=(
             "A bare `25` or `10000` hides intent and is easy to change in one place but "
@@ -764,6 +772,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A023",
         severity="LOW",
+        confidence="LOW",
         title="Floating Solidity pragma (`^`, `~`, `>=`) in a deployable source",
         rationale=(
             "A floating pragma lets every build pick a different compiler, so the bytecode "
@@ -1129,6 +1138,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         code="A031",
         severity="MEDIUM",
+        confidence="HIGH",
         title="`block.prevrandao` / `block.difficulty` used as randomness",
         rationale=(
             "Since the Merge, `block.difficulty` is an alias of `block.prevrandao`. The "
@@ -3441,14 +3451,17 @@ def rules_for(codes: Sequence[str] | None = None) -> tuple[Rule, ...]:
 
 
 def format_rule_list() -> str:
-    """One line per rule: code, severity, title."""
-    return "\n".join(f"{r.code}  {r.severity:<6}  {r.title}" for r in RULES)
+    """One line per rule: code, severity, confidence, title."""
+    return "\n".join(
+        f"{r.code}  {r.severity:<6}  {r.confidence:<6}  {r.title}" for r in RULES
+    )
 
 
 def format_explain(rule: Rule) -> str:
     """Plain-text explanation for ``sibaudit --explain``."""
     parts = [
         f"{rule.code} ({rule.severity}): {rule.title}",
+        f"Confidence: {rule.confidence}",
         "",
         rule.rationale,
         "",
@@ -3482,7 +3495,7 @@ def render_markdown(
         out += [
             f"## {rule.code}: {rule.title}",
             "",
-            f"Severity: **{rule.severity}**",
+            f"Severity: **{rule.severity}** | Confidence: **{rule.confidence}**",
             "",
             rule.rationale,
             "",
@@ -3532,6 +3545,7 @@ def render_json_catalog(rules: Sequence[Rule] | None = None) -> str:
             {
                 "code": rule.code,
                 "severity": rule.severity,
+                "confidence": rule.confidence,
                 "title": rule.title,
                 "rationale": rule.rationale,
                 "flagged": rule.flagged,
@@ -3541,6 +3555,11 @@ def render_json_catalog(rules: Sequence[Rule] | None = None) -> str:
         ],
     }
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+
+
+def confidence_of(code: str) -> str:
+    rule = get_rule(code)
+    return rule.confidence if rule else "MEDIUM"
 
 
 def _indent(text: str) -> str:

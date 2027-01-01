@@ -46,6 +46,8 @@ def _rule_descriptor(code: str, severity: str) -> dict:
         },
     }
     if rule is not None:
+        # Code scanning shows and filters on this one.
+        descriptor["properties"]["precision"] = rule.confidence.lower()
         descriptor["fullDescription"] = {"text": rule.rationale.strip()}
     return descriptor
 

@@ -1,11 +1,11 @@
-"""CLI filters for findings: min severity, allowlist, and blocklist."""
+"""CLI filters for findings: min severity, min confidence, allowlist, and blocklist."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from .config import SEVERITY_RANK, ConfigError, normalize_severity
-from .rules import get_rule
+from .rules import confidence_of, get_rule
 from .scanner import Finding
 
 
@@ -70,6 +70,36 @@ def apply_filters(
             continue
         out.append(finding)
     return out
+
+
+DEFAULT_MIN_CONFIDENCE = "MEDIUM"
+
+
+def parse_confidence(value: str | None) -> str:
+    """Return the confidence floor: ``LOW`` shows everything, blank means ``MEDIUM``."""
+    if value is None or not value.strip():
+        return DEFAULT_MIN_CONFIDENCE
+    level = value.strip().upper()
+    if level not in SEVERITY_RANK:
+        raise FilterError(f"unknown confidence {value!r}; use LOW, MEDIUM, or HIGH")
+    return level
+
+
+def split_by_confidence(
+    findings: Sequence[Finding], minimum: str, asked_for: Collection[str] = ()
+) -> tuple[list[Finding], int]:
+    """Findings at or above ``minimum``, and how many were left out.
+
+    A rule in ``asked_for`` stays whatever its confidence: someone who names A017 in
+    ``--only`` or in the config file wants to see it.
+    """
+    floor = SEVERITY_RANK[minimum]
+    kept = [
+        finding
+        for finding in findings
+        if finding.code in asked_for or SEVERITY_RANK[confidence_of(finding.code)] >= floor
+    ]
+    return kept, len(findings) - len(kept)
 
 
 FAIL_ON_ANY = "any"

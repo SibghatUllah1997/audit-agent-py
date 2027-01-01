@@ -143,7 +143,7 @@ Notes
 - `--format checkstyle` prints Checkstyle XML for Jenkins and other tools that already read that format.
 - `--summary` prints the counts table to stderr after any format, so a JSON or SARIF report stays clean.
 - `--suggest` adds a local fix hint under each finding (and a `suggestion` field in JSON).
-- `--min-severity`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
+- `--min-severity`, `--min-confidence`, `--only`, and `--except` filter the printed findings. `--config` picks a TOML file.
 - `--sort severity|path|rule` (and `SIBAUDIT_SORT`) chooses the order findings are printed.
 - `--group-by rule|file` (and `SIBAUDIT_GROUP_BY`) prints a heading per rule or file in the text report.
 - `--max-findings N` (and `SIBAUDIT_MAX_FINDINGS`) prints at most N findings. The exit code still uses every finding.
@@ -151,7 +151,7 @@ Notes
 - Exit code is 1 when findings exist, else 0.
 
 Rule explanations
-- `sibaudit --list-rules` prints every code with its severity and title.
+- `sibaudit --list-rules` prints every code with its severity, confidence, and title.
 - `sibaudit --explain A008` prints why the rule matters plus a flagged and a fixed snippet.
 - The same text, for every rule, lives in [docs/RULES.md](docs/RULES.md). It is generated with
   `python -m sibaudit.rules > docs/RULES.md`, and tests scan each snippet so the examples stay honest.
@@ -192,6 +192,7 @@ Each line is a JSON object with:
 - `line_number` (int)
 - `code` (string, e.g. `A001`)
 - `severity` (string: `LOW` | `MEDIUM` | `HIGH`)
+- `confidence` (string: `LOW` | `MEDIUM` | `HIGH`)
 - `message` (string)
 - `suggestion` (string, only when `--suggest` is on)
 - `suggestion_source` (string: `catalog` | `command` | `local-llm`, only when `--suggest` is on)
@@ -209,7 +210,7 @@ A001 = { enabled = true, severity = "HIGH" }
 
 In `pyproject.toml` nest that table under `[tool.sibaudit.rules]`. A sample file lives in `examples/sibaudit.toml`.
 
-- `false` disables a rule; `true` leaves it on.
+- `false` disables a rule; `true` leaves it on, and shows it even when its confidence is LOW.
 - A severity string (`HIGH`, `MEDIUM`, `LOW`) changes every finding from that rule.
 - A table can set `enabled` and `severity` together.
 - sibaudit walks up from the current directory and uses the nearest `sibaudit.toml`. If none is present, it uses `[tool.sibaudit]` in `pyproject.toml`. `--config FILE` picks one explicitly.
@@ -220,14 +221,17 @@ Filter findings
 ```bash
 python3 -m sibaudit --min-severity HIGH path/to/contracts
 python3 -m sibaudit --only A008 --only A009 path/to/contracts
-python3 -m sibaudit --except A017,A010 path/to/contracts
+python3 -m sibaudit --except A012,A010 path/to/contracts
+python3 -m sibaudit --min-confidence LOW path/to/contracts
 ```
 
 - `--min-severity` keeps findings at that level and above (`LOW` < `MEDIUM` < `HIGH`).
 - `--only` is an allowlist and `--except` is a blocklist. Both are repeatable and accept comma-separated codes. `--except` is applied after `--only`.
+- Severity says how bad a finding would be, confidence says how often it is a real problem. HIGH (A002, A008, A014, A031) is nearly always one, MEDIUM needs a look, and LOW is mostly style: `block.timestamp` (A006), unnamed numbers (A017), and floating pragmas (A023).
+- LOW confidence is hidden by default, and a note on stderr says how many findings that was. `--min-confidence LOW` shows them, `--min-confidence HIGH` leaves only the surest. A rule named in `--only` or in the config file is always shown.
 - Filters run after config, so a severity override can pass a higher `--min-severity` floor.
 - Unknown codes or severities exit with code 2.
-- If the flags are omitted, `SIBAUDIT_MIN_SEVERITY`, `SIBAUDIT_ONLY`, and `SIBAUDIT_EXCEPT` are read instead. An explicit flag always wins.
+- If the flags are omitted, `SIBAUDIT_MIN_SEVERITY`, `SIBAUDIT_MIN_CONFIDENCE`, `SIBAUDIT_ONLY`, and `SIBAUDIT_EXCEPT` are read instead. An explicit flag always wins.
 
 Exit policy and HTML report
 
@@ -606,7 +610,7 @@ flowchart TD
     S --> E13[broken onlyOwner]
     E1 & E2 & E3 & E4 & E5 & E6 & E7 & E8 & E9 & E10 & E11 & E12 & E13 --> F[Findings list]
     F -->|sibaudit.toml / --config| CFG[Enable, disable, severity]
-    CFG -->|--min-severity --only --except| FLT[Filter findings]
+    CFG -->|--min-severity --min-confidence --only --except| FLT[Filter findings]
     FLT -->|optional baseline file| G[Suppress known issues]
     G -->|optional --suggest catalog/cmd| I[Local fix hints]
     I -->|--format text/json/summary/github/sarif/markdown/junit| H[stdout + exit code]

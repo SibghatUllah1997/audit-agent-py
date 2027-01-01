@@ -41,6 +41,7 @@ def test_one_compact_object_per_line() -> None:
         "version": __version__,
         "rule": "A001",
         "severity": "HIGH",
+        "confidence": "MEDIUM",
         "path": "src/C.sol",
         "line": 4,
         "message": "risky",

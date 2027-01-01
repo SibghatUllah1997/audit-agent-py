@@ -6,7 +6,7 @@ Each rule lists why it matters, a snippet sibaudit flags, and a fixed version it
 
 ## A001: Risky use of `tx.origin`
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 `tx.origin` is the wallet that started the transaction, not the contract or account calling you. Any logic built on it trusts every contract in the call chain and breaks for smart-contract wallets.
 
@@ -42,7 +42,7 @@ contract Logger {
 
 ## A002: Low-level call whose result is never checked
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **HIGH**
 
 `.call` and `.send` return `false` instead of reverting when the callee fails. If the result is dropped, the contract carries on as if the call worked. Testing, returning or passing on the flag counts as a check; only logging it does not.
 
@@ -75,7 +75,7 @@ contract Pinger {
 
 ## A003: Any `delegatecall` usage
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `delegatecall` runs foreign code against this contract's storage and balance. One wrong target or storage layout mismatch hands the contract to the callee. Every use needs a fixed, trusted target and a review.
 
@@ -114,7 +114,7 @@ contract Runner {
 
 ## A004: `selfdestruct` / `suicide`
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `selfdestruct` is deprecated and its behaviour changed in recent forks. Contracts that rely on it can be bricked or leave integrations pointing at an address with different semantics. Prefer a pause flag.
 
@@ -153,7 +153,7 @@ contract Pausable {
 
 ## A005: Function parameter shadows a state variable
 
-Severity: **LOW**
+Severity: **LOW** | Confidence: **MEDIUM**
 
 A parameter with the same name as a state variable hides it inside the function. Code that means to write storage silently writes the local instead.
 
@@ -189,7 +189,7 @@ contract Config {
 
 ## A006: `block.timestamp` / `now` usage
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **LOW**
 
 Block producers can nudge the timestamp by a few seconds. That is fine for day-scale deadlines but not for randomness or tight windows, so every use deserves a look.
 
@@ -221,7 +221,7 @@ contract Lottery {
 
 ## A007: Unchecked arithmetic in pre-0.8 Solidity
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Before 0.8 integer math wraps silently on overflow and underflow. Use SafeMath or upgrade the compiler so overflows revert.
 
@@ -255,7 +255,7 @@ contract Adder {
 
 ## A008: External call before the state it relies on is updated (reentrancy)
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **HIGH**
 
 If storage is updated after an external call, the callee can re-enter while the old state is still visible, for example to withdraw twice. Update state first (checks-effects-interactions). The rule needs a variable that is read before the call and first written after it, follows internal functions in the same file, and stays quiet behind a reentrancy guard.
 
@@ -297,7 +297,7 @@ contract Bank {
 
 ## A009: Sensitive function that appears to lack access control
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Functions such as `mint`, `setOwner` or `withdrawAll` change who owns what. Without a check on the caller anyone can call them.
 
@@ -339,7 +339,7 @@ contract Token {
 
 ## A010: Logic that relies on `tx.gasprice`
 
-Severity: **LOW**
+Severity: **LOW** | Confidence: **MEDIUM**
 
 The sender picks the gas price, and on chains with EIP-1559 it says little about the user. Rules keyed on it are easy to game.
 
@@ -373,7 +373,7 @@ contract Fees {
 
 ## A011: `assert` used on caller input or balances
 
-Severity: **LOW**
+Severity: **LOW** | Confidence: **MEDIUM**
 
 `assert` is for invariants that should never fail. Bad input is expected, so check it with `require` and a reason string.
 
@@ -407,7 +407,7 @@ contract Vault {
 
 ## A012: Event missing a critical amount or address parameter
 
-Severity: **LOW**
+Severity: **LOW** | Confidence: **MEDIUM**
 
 Indexers and monitors reconstruct state from events. A `Transfer` without an amount, or an ownership change without the new owner, is useless to them.
 
@@ -435,7 +435,7 @@ contract Token {
 
 ## A013: `blockhash` used as randomness or on the current block
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 `blockhash(block.number)` is always zero, and older hashes are known to block producers. Neither is a safe source of randomness; use a VRF or commit-reveal.
 
@@ -469,7 +469,7 @@ contract Raffle {
 
 ## A014: `tx.origin` used in an authorization comparison
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **HIGH**
 
 Checking `tx.origin == owner` lets any contract the owner interacts with act as the owner, which is the classic phishing pattern. Compare `msg.sender`.
 
@@ -509,7 +509,7 @@ contract Wallet {
 
 ## A015: `address` variable declared without a value and never assigned
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 An address that is never set stays `address(0)`. Ether or tokens sent there are burned, and checks against it pass for nobody or for everybody.
 
@@ -546,7 +546,7 @@ contract Fees {
 
 ## A016: Address parameter stored without a zero-address check
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Storing `address(0)` by mistake, often from a default value in a script, can lock admin roles or burn funds. Reject it before writing storage.
 
@@ -583,7 +583,7 @@ contract Treasury {
 
 ## A017: Numeric literal that is not a named constant
 
-Severity: **LOW**
+Severity: **LOW** | Confidence: **LOW**
 
 A bare `25` or `10000` hides intent and is easy to change in one place but not another. A named `constant` documents the unit and keeps values in sync.
 
@@ -618,7 +618,7 @@ contract Fees {
 
 ## A018: External call made inside a constructor
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 During construction the contract has no code yet and its state is half set. Calling out hands control to code that may call back into that state. Move the call to a separate setup step.
 
@@ -660,7 +660,7 @@ contract Module {
 
 ## A019: Payable function that can receive ether with no withdraw path
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 If a contract accepts ether but has no `transfer`, `send` or value call, the ether is locked forever. Add a withdraw function or drop `payable`.
 
@@ -703,7 +703,7 @@ contract Jar {
 
 ## A020: `onlyOwner`-style modifier that does not actually check the caller
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A modifier named `onlyOwner` that never compares `msg.sender`, checks it after `_;`, or uses `tx.origin` gives the look of access control without the effect.
 
@@ -740,7 +740,7 @@ contract Box {
 
 ## A021: `ecrecover` without a zero-address or identity check
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `ecrecover` returns `address(0)` when the signature is malformed. Using that value as a signer, or skipping a match against a known address, lets a bad signature pass as a valid one.
 
@@ -788,7 +788,7 @@ contract Permit {
 
 ## A022: Ether `transfer`/`send` (2300-gas stipend) used instead of `call`
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 `address.transfer` and `address.send` forward only 2300 gas. A recipient that does more than log an event will fail, and the stipend is too small after gas-cost changes. Send value with `call` and check the success flag.
 
@@ -822,7 +822,7 @@ contract Wallet {
 
 ## A023: Floating Solidity pragma (`^`, `~`, `>=`) in a deployable source
 
-Severity: **LOW**
+Severity: **LOW** | Confidence: **LOW**
 
 A floating pragma lets every build pick a different compiler, so the bytecode you tested and audited may not be the bytecode you deploy. Pin one exact version in contracts and libraries. Tests, scripts, mocks and interface-only files are skipped.
 
@@ -850,7 +850,7 @@ contract Vault {
 
 ## A024: `abi.encodePacked` of dynamic types can collide
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `abi.encodePacked` concatenates values without a length prefix. Two dynamic values such as `string` or `bytes` can be split in more than one way and still hash to the same digest, so signatures, merkle leaves, and uniqueness checks built on that hash can be forged. Use `abi.encode`, which length-prefixes each value.
 
@@ -890,7 +890,7 @@ contract Merkle {
 
 ## A025: Upgradeable initializer left public, or `_disableInitializers` missing
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A public `initialize` without the `initializer` lock can be called more than once and taken over. An implementation that never calls `_disableInitializers` in its constructor can also be initialized directly, which lets an attacker own the implementation and, on UUPS proxies, the proxy behind it. Lock the initializer and disable it in the constructor.
 
@@ -949,7 +949,7 @@ contract Vault is Initializable {
 
 ## A026: Signature replay: signed data has no nonce, deadline, or chain id
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A signature stays valid for as long as the data it covers stays valid. If that data has no nonce the same signature can be submitted again, with no deadline it never expires, and with no chain id it can be replayed on a fork or another chain where the contract is deployed. Hash a per-signer nonce, a deadline, and `block.chainid` (or an EIP-712 domain separator) into the signed digest, and consume the nonce when the signature is used.
 
@@ -1017,7 +1017,7 @@ contract Voucher {
 
 ## A027: `extcodesize == 0` used as an EOA check
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A zero code size does not mean the caller is an EOA. During construction a contract has no code yet, so `extcodesize` and `address.code.length` are zero and the check lets it in. EIP-7702 delegated accounts are EOAs that do have code, so the same check also rejects real users. Do not gate privileged actions on code size; authenticate the caller instead.
 
@@ -1051,7 +1051,7 @@ contract Gate {
 
 ## A028: ERC-20 `transfer`/`transferFrom`/`approve` return value ignored
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 The ERC-20 standard has `transfer`, `transferFrom`, and `approve` return a bool, and some widely used tokens return `false` on failure instead of reverting. When the call is a bare statement the failure is silent: the contract books a payment or deposit that never happened. Wrap the call in `require`, or use a SafeERC20-style helper that also handles tokens which return nothing.
 
@@ -1095,7 +1095,7 @@ contract Payout {
 
 ## A029: Unbounded loop over a storage array in a state-changing function
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A `for` or `while` whose bound is a storage array's `.length` costs more gas every time someone `push`es. Once the list is long enough the transaction runs out of gas and the function can no longer be called, so payouts, sweeps, or clean-up get stuck. Cap the number of iterations per call and keep a cursor, or move the work off-chain.
 
@@ -1154,7 +1154,7 @@ contract Airdrop {
 
 ## A030: ERC-20 `approve` of `type(uint256).max` (unlimited allowance)
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 An `approve` of `type(uint256).max` (or `~uint256(0)`, `2**256-1`, and the other usual aliases) lets the spender pull the current balance and every token received later. If that spender is a router that is later compromised, or the allowance is never cleared, funds keep draining. Approve only the amount needed for this call, or use a permit with a deadline.
 
@@ -1198,7 +1198,7 @@ contract Spender {
 
 ## A031: `block.prevrandao` / `block.difficulty` used as randomness
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **HIGH**
 
 Since the Merge, `block.difficulty` is an alias of `block.prevrandao`. The proposer knows the value before publishing the block and can skip its slot to re-roll it, and anyone can read it in the same transaction, so a lottery or mint that branches on it can be gamed. Use a VRF or a commit-reveal scheme.
 
@@ -1239,7 +1239,7 @@ contract Lottery {
 
 ## A032: Chainlink `latestRoundData` used without a staleness or `answer > 0` check
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `latestRoundData` can return a zero answer or a round that stopped updating. Using that figure as a price lets a frozen or broken feed mint, liquidate, or settle at the wrong value. Check `answer > 0` and that the round is complete (`answeredInRound >= roundId`) or still fresh.
 
@@ -1305,7 +1305,7 @@ contract Price {
 
 ## A033: Chainlink `latestAnswer` used without an `answer > 0` check
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `latestAnswer` is the older Chainlink API: a single `int256` with no round id and no timestamp. A frozen or broken feed can return 0, and a misconfigured one can return a negative value. Pricing mints, liquidations, or settlements off that figure without `answer > 0` (or switching to `latestRoundData` with a freshness check) lets the feed print the wrong number.
 
@@ -1351,7 +1351,7 @@ contract Price {
 
 ## A034: Uniswap-style swap with `amountOutMin` of 0 (no slippage)
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A `swapExact*` or `exactInput` call with `amountOutMin` / `amountOutMinimum` set to 0 accepts any output, including dust. A sandwich can buy before you and sell after, taking the whole trade. Pass a minimum the caller is willing to receive, typically from a quoted amount minus slippage.
 
@@ -1420,7 +1420,7 @@ contract Seller {
 
 ## A035: EIP-2612 `permit` called with a zero deadline
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 EIP-2612 `permit` reverts once `block.timestamp` passes the deadline, so a hard-coded 0 makes every call fail and the flow that relies on it is dead. On DAI-style `permit` the meaning flips: expiry 0 means the signed approval never expires, so a leaked signature stays usable forever. Pass the deadline or expiry the owner actually signed.
 
@@ -1491,7 +1491,7 @@ contract Depositor {
 
 ## A036: AMM `getReserves` / `slot0` used as a spot-price oracle
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Uniswap V2 `getReserves` and V3 `slot0` return the pool's current balances or tick. Anyone can move those with a flash loan in the same transaction, so using them to price a mint, liquidation, or settlement is not an oracle. Read a TWAP (`observe`) or a dedicated price feed instead. Helpers named `getReserves` / `slot0` / `getAmounts*` and functions that also swap are left alone.
 
@@ -1538,7 +1538,7 @@ contract Priced {
 
 ## A037: `msg.value` read inside a loop
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `msg.value` is the full amount sent with the call. Reading it inside a `for` or `while` credits that amount once per iteration, so a batch deposit or payout can over-account or send the whole payment to every recipient. Cache `msg.value` before the loop, or divide it by the number of items and use that share.
 
@@ -1586,7 +1586,7 @@ contract Splitter {
 
 ## A038: Uniswap-style swap with `deadline` of 0
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Uniswap V2 routers and the V3 `SwapRouter` revert unless `deadline >= block.timestamp`. A hard-coded 0 is already in the past, so every swap through that path reverts and the feature built on it is dead. Take the deadline from the caller (or derive one that still bounds how long the transaction can sit in the mempool).
 
@@ -1653,7 +1653,7 @@ contract Seller {
 
 ## A039: `balanceOf(address(this))` used as the amount received after a transfer
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 After `transferFrom` into this contract, `balanceOf(address(this))` is the whole token balance, not what this call just pulled. Anyone can donate tokens first and inflate that figure, which then mints too many shares or credits the donor's balance. Use the transfer amount, or snapshot the balance before the pull and subtract.
 
@@ -1709,7 +1709,7 @@ contract Vault {
 
 ## A040: Uniswap-style swap uses a same-transaction quote as `amountOutMin`
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A `getAmountsOut`, `getAmountOut`, or quoter `quoteExactInput*` result is the pool's current price. Passing that figure as `amountOutMin` / `amountOutMinimum` in the same transaction is not slippage protection: a sandwich can move the pool and the quote already matches the manipulated price, so the swap still clears. Take the minimum from the caller, or discount the quote (for example `quoted * 99 / 100`).
 
@@ -1790,7 +1790,7 @@ contract Seller {
 
 ## A041: ERC-4626 `deposit` return value ignored (no slippage check)
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 ERC-4626 `deposit` returns the shares minted for the assets paid. If that result is discarded, the caller never checks they got enough shares, so a donation or a same-block price change can mint far fewer shares than expected. Capture the return value and require it to be at least a caller-chosen minimum. `mint`, `withdraw`, and `redeem` have the same shape and are flagged the same way.
 
@@ -1839,7 +1839,7 @@ contract Depositor {
 
 ## A042: ERC-20 `approve` to a non-zero amount without resetting to 0 first
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 USDT and a few other tokens revert `approve` when the current allowance is not zero. A contract that approves a router and then calls it can be left with a small leftover allowance if the router pulls less than approved, and from then on every approve for that pair reverts. Approve 0 first, reset to 0 after the call, or use SafeERC20 `forceApprove`.
 
@@ -1918,7 +1918,7 @@ contract Zapper {
 
 ## A043: ERC-721 `_mint` / `transferFrom` to an arbitrary receiver
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 ERC-721 `_mint` and `transferFrom` deliver a token without calling `onERC721Received` on a contract receiver. If that contract cannot transfer the token back out, the NFT is stuck. Use `_safeMint` or `safeTransferFrom` so a receiver that cannot handle the token causes a revert. This check only runs on files that already look like ERC-721, so an ERC-20 `_mint` stays quiet.
 
@@ -1957,7 +1957,7 @@ contract Nft {
 
 ## A044: ERC-20 `transferFrom` from a caller-supplied address
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Users approve a contract once and then call it. If a public function pulls with `transferFrom(from, ...)` where `from` is just an argument, anyone can pass a victim's address and move their approved tokens. Pull from `msg.sender`, require `msg.sender == from`, or take a `permit` signed by `from` first. `safeTransferFrom` and the `SafeERC20` / `SafeTransferLib` / `TransferHelper` library forms count too; functions behind an owner or role check and internal helpers stay quiet.
 
@@ -2005,7 +2005,7 @@ contract Vault {
 
 ## A045: `delegatecall` to a target taken from a function argument
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A public function that `delegatecall`s a caller-supplied address lets anyone run arbitrary code against this contract's storage and ETH. Delegatecall a stored implementation, or require the target is on a trusted list, before the call. Functions behind an owner or role check and internal helpers stay quiet.
 
@@ -2040,7 +2040,7 @@ contract Proxy {
 
 ## A046: ERC-20 `permit` called without a `try` / `catch` or allowance fallback
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 A permit signature is visible in the mempool before it lands. Anyone can copy it and call `permit` on the token first, which uses up the nonce, so the contract's own `permit` reverts and the whole deposit fails even though the allowance is already set. Wrap the call in `try` / `catch` and continue when the allowance covers the amount. Functions that read `allowance` stay quiet.
 
@@ -2125,7 +2125,7 @@ contract Depositor {
 
 ## A047: Caller-supplied value subtracted inside an `unchecked` block with no bound check
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Solidity 0.8 checks arithmetic, but not inside an `unchecked` block. If a function argument is subtracted there and nothing compared it first, a caller can pass a value larger than the left side and the result wraps to a huge number, which can then drain a balance or skip a limit. Put a `require` that the left side is at least the argument before the unchecked block, or drop the `unchecked`.
 
@@ -2166,7 +2166,7 @@ contract Vault {
 
 ## A048: Division before multiplication loses precision
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Solidity integer division rounds down. When a value is divided first and the quotient is multiplied afterwards, the rounded-off remainder is scaled up with it, so the result can be far smaller than the exact one and can round to zero. Multiply first and divide last, or use a full-precision `mulDiv` helper, and keep the order the same everywhere a price or share amount is computed.
 
@@ -2206,7 +2206,7 @@ contract Pricing {
 
 ## A049: block.timestamp used as a swap deadline
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 A deadline is meant to cancel a transaction that sat in the mempool for too long. When the contract passes `block.timestamp` (or `block.timestamp + N`) it computes the deadline in the same block that executes the call, so the check always passes and a validator can hold the transaction and run it later at a worse price. Take the deadline from the caller and pass it through unchanged.
 
@@ -2269,7 +2269,7 @@ contract Swapper {
 
 ## A050: Deposit credits the requested amount after transferFrom, not the amount received
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Some tokens take a fee on every transfer, and rebasing tokens change balances on their own, so the contract can receive less than the amount it asked for. When a deposit function books its `amount` argument right after `transferFrom`, the depositor is credited for tokens that never arrived and the pool ends up short. Read the contract's token balance before and after the transfer and credit the difference, or only list tokens that are known not to charge a fee.
 
@@ -2325,7 +2325,7 @@ contract Vault {
 
 ## A051: Low-level `call` with a hardcoded `gas:` value
 
-Severity: **LOW**
+Severity: **LOW** | Confidence: **MEDIUM**
 
 A call written as `target.call{gas: 50000}(...)` forwards a fixed amount of gas that was chosen for today's gas costs. A hard fork can change the cost of an opcode, and then the same call runs out of gas and fails, even though nothing in the contract changed. Leave the gas option out so the call forwards what is left, or pass a gas value the contract can change.
 
@@ -2365,7 +2365,7 @@ contract Payouts {
 
 ## A052: Caller-supplied integer cast to a smaller type without a bound check
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 An explicit cast such as `uint128(amount)` keeps only the low bits of the value. Solidity 0.8 checks arithmetic for overflow, but not explicit casts, so a caller who passes `2**128 + 1` gets it stored as 1 with no revert. That breaks accounting that packs balances or timestamps into smaller slots. Check the argument against `type(uint128).max` before the cast, or use a SafeCast helper that reverts when the value does not fit.
 
@@ -2412,7 +2412,7 @@ contract Staking {
 
 ## A053: Token amount scaled with a hardcoded 1e18 / 10**18 instead of decimals()
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Not every token has 18 decimals. USDC and USDT use 6, WBTC uses 8, and some tokens use 18. Multiplying or dividing by a hardcoded `1e18` or `10**18` treats every amount as a WAD, so a 6-decimal deposit is off by 1e12. Read `token.decimals()` and scale with `10 ** decimals` instead.
 
@@ -2457,7 +2457,7 @@ contract Vault {
 
 ## A054: `msg.sender` read directly in an ERC2771Context contract
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 With ERC-2771 meta-transactions a trusted forwarder submits the call and appends the real user's address to calldata. `_msgSender()` reads that address, but `msg.sender` is still the forwarder. A contract that inherits `ERC2771Context` and checks or credits `msg.sender` treats every relayed call as coming from the forwarder, so balances land on the wrong account and access checks pass or fail for the wrong caller.
 
@@ -2501,7 +2501,7 @@ contract Points is ERC2771Context {
 
 ## A055: `delete` of a mapping-typed variable (keys and values stay)
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 `delete` resets value types to zero, but it does not iterate a mapping. `delete balances` is a no-op: every key still holds its old value. The same happens for a mapping field (`delete account.operators`) and for an inner mapping after peeling some keys (`delete nested[user]` when the value is itself a mapping). Delete each key you know, or bump a nonce / epoch and treat stale keys as empty.
 
@@ -2537,7 +2537,7 @@ contract Ledger {
 
 ## A056: `delete` of a struct that contains a mapping (nested keys stay)
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 `delete` on a struct walks value-type members and zeroes them, but it skips mapping members. `delete accounts[user]` therefore leaves `accounts[user].approved[op]` intact, so a closed account can still look authorized. Delete each nested key you know, or store nested data in a top-level mapping that you can version.
 
@@ -2583,7 +2583,7 @@ contract Registry {
 
 ## A057: ERC-4626 first deposit mints shares 1:1 when `totalSupply()` is 0
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 When the first deposit gets shares equal to the assets it put in, an attacker can deposit a tiny amount, then send assets straight to the vault. That inflates the price of one share, so the next depositor's shares round down, sometimes to zero, and the attacker redeems their share for the victim's deposit. Pricing shares with virtual shares and assets, like `assets * (totalSupply() + 10 ** offset) / (totalAssets() + 1)`, or locking some dead shares on the first deposit makes the attack cost more than it pays.
 
@@ -2618,7 +2618,7 @@ contract Vault {
 
 ## A058: UUPS `_authorizeUpgrade` with no caller check
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 OpenZeppelin UUPS proxies call `_authorizeUpgrade` from a public `upgradeTo` / `upgradeToAndCall`. If that hook is empty, or only checks the new implementation address, anyone can point the proxy at hostile code and take the contract's storage. Gate it with `onlyOwner`, `onlyRole`, or a `msg.sender` check.
 
@@ -2667,7 +2667,7 @@ contract Vault is Initializable {
 
 ## A059: Empty `catch` swallows a revert from an external call
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Solidity `try` / `catch` is the only way to recover from a failed external call or `new`. An empty `catch` (including one that holds only comments) hides the revert, so the rest of the function runs as if the call worked. Handle the failure, emit it, or let it bubble.
 
@@ -2709,7 +2709,7 @@ contract Pinger {
 
 ## A060: CREATE2 salt derived only from `msg.sender` / `block.timestamp`
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 CREATE2 addresses are `keccak256(0xff ++ deployer ++ salt ++ initcode)`. A salt built only from `msg.sender`, `tx.origin`, `block.timestamp`, or `block.number` is public in the mempool, so a frontrunner can deploy to the same address first. Hashing those fields together does not help. Mix in a caller-chosen nonce or a stored counter.
 
@@ -2751,7 +2751,7 @@ contract Factory {
 
 ## A061: CREATE2 salt is a constant / `bytes32(0)`
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A CREATE2 salt of `0`, `bytes32(0)`, a hex literal, or a named `constant` / `immutable` is known at compile time. Anyone can compute the address and deploy there first. Mix in a caller-chosen nonce or a stored counter.
 
@@ -2791,7 +2791,7 @@ contract Factory {
 
 ## A062: EIP-712 `DOMAIN_SEPARATOR` cached as `immutable` / `constant`
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 An EIP-712 domain separator hashes `block.chainid` and `address(this)`. Storing that hash as `immutable` or `constant`, or assigning it once in a constructor or `initialize`, freezes the chain id at deploy time. After a fork the old signatures still verify. Hash it on every call, or cache it and rebuild when `block.chainid` no longer matches the stored id.
 
@@ -2847,7 +2847,7 @@ contract Mail {
 
 ## A063: EIP-712 domain typehash missing `chainId` or `verifyingContract`
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 EIP-712 binds a signature to one chain and one contract by hashing `chainId` and `verifyingContract` into the domain. A typehash that omits those fields, or an `abi.encode` of the domain that never passes `block.chainid` and `address(this)`, can be replayed on a fork or at another deployment. Put both fields in the type string and pass the live values when hashing.
 
@@ -2880,7 +2880,7 @@ contract Mail {
 
 ## A064: EIP-712 typed-data hash missing the `\x19\x01` prefix
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 EIP-712 wallets hash `keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash))`. Packing the domain separator and the struct hash without that prefix, or with the personal_sign prefix instead, produces a different digest. Signatures from wallets then fail, or a custom verifier accepts a digest that was never what the user signed. Put `"\x19\x01"` first in the packed hash, or call `_hashTypedDataV4`.
 
@@ -2944,7 +2944,7 @@ contract Mail {
 
 ## A065: Signature nonce is read but never incremented
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Putting a nonce in the signed data only helps if the contract then consumes it. Hashing `nonces[owner]` and recovering the signer without `nonces[owner]++` (or `used[hash] = true`) leaves the same signature valid forever, so anyone can submit it again. Increment the nonce after a successful recover, or record the digest as used.
 
@@ -3005,7 +3005,7 @@ contract Permit {
 
 ## A066: Flash-loan / AMM callback without checking `msg.sender` is the pool
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Uniswap, Pancake, Aave, Balancer, and ERC-3156 call the borrower back after sending tokens. That callback is public, so anyone can invoke it with a fake `sender` and empty borrow. If it never checks `msg.sender` is the pair or pool (or `CallbackValidation.verifyCallback`), the body runs against this contract's balances. Require the caller is the pool you just borrowed from.
 
@@ -3054,7 +3054,7 @@ contract Flash {
 
 ## A067: Flash-loan callback that does not require the initiator is this contract
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Uniswap V2 `uniswapV2Call`, ERC-3156 `onFlashLoan`, and Aave `executeOperation` pass the address that started the flash. The pool is `msg.sender`; the initiator is that argument. If it is never checked, a third party can borrow against this contract and have the callback spend or repay on their behalf. Require `sender == address(this)` (or the account you intend to flash for).
 
@@ -3115,7 +3115,7 @@ contract Flash {
 
 ## A068: ETH `call{value:}` / `transfer` / `send` to a caller-supplied address
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Sending ether to an address the caller passes in lets anyone drain the contract: they call `pay(attacker)` and the balance leaves. Pull to `msg.sender`, require `to == msg.sender` (or an allowlisted recipient), or restrict the function. A zero-address check is not enough.
 
@@ -3150,7 +3150,7 @@ contract Payout {
 
 ## A069: `address(this).balance` used as the ETH amount just received
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A payable function that credits `address(this).balance` treats every wei already in the contract as a fresh deposit. Anyone can donate ETH first (or force-send it) and inflate the next depositor's credit. Use `msg.value`, or snapshot the balance and subtract.
 
@@ -3200,7 +3200,7 @@ contract Vault {
 
 ## A070: Payable `multicall` that `delegatecall`s (`msg.value` is shared across subcalls)
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 A payable function that `delegatecall`s each item of a batch leaves `msg.value` unchanged for every subcall. Batching `deposit()` twice with 1 ETH then credits 2 ETH. Drop `payable`, `require(msg.value == 0)` before the loop, or use `call` (which does not keep the original `msg.value`).
 
@@ -3238,7 +3238,7 @@ contract Batcher {
 
 ## A071: `call{value: msg.value}` made more than once in one function
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 Forwarding `msg.value` does not reduce it, so a function that sends `call{value: msg.value}` (or `transfer` / `send` of `msg.value`) twice can pay out the same ETH twice if the contract holds enough balance. Sends in opposite arms of an `if` / `else`, or in a branch that returns before the next send, stay quiet. Forward `msg.value` once, or split it into per-recipient amounts.
 
@@ -3295,7 +3295,7 @@ contract Splitter {
 
 ## A072: ERC-1155 `_mint` / `_mintBatch` without `onERC1155Received`
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 OpenZeppelin ERC-1155 `_mint` and `_mintBatch` credit the token without calling `onERC1155Received` on a contract receiver. If that contract cannot transfer the token back out, the balance is stuck. Call `_doSafeTransferAcceptanceCheck` after the mint, or use `safeTransferFrom`. This check only runs on contracts that already look like ERC-1155, so an ERC-20 or ERC-721 `_mint` stays quiet.
 
@@ -3343,7 +3343,7 @@ contract MultiToken {
 
 ## A073: ERC-721 / ERC-1155 receiver callback without an operator check
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 `onERC721Received` and `onERC1155Received` run for every safe transfer into this contract. If the hook credits a deposit or calls out, anyone can `safeTransferFrom` a token in and hijack that logic. Require `operator == address(this)` (this contract pulled the token) or that `msg.sender` is the expected token. A callback that only returns the magic selector stays quiet.
 
@@ -3390,7 +3390,7 @@ contract Vault {
 
 ## A074: Replay guard keyed by the signature bytes without a low-`s` check
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 `ecrecover` accepts both `s` and `n - s`, so every signature has a twin that recovers the same signer. If the contract records used signatures by hashing the signature bytes (or `r`, `s`, `v`), the twin hashes to a new key and can be replayed. Reject `s` above `n / 2`, or key the guard by the signer and nonce or by the signed digest. A guard keyed by the digest, and a function that bounds `s`, stay quiet.
 
@@ -3451,7 +3451,7 @@ contract Claim {
 
 ## A075: ERC-777 `tokensReceived` without checking `msg.sender` is the token
 
-Severity: **HIGH**
+Severity: **HIGH** | Confidence: **MEDIUM**
 
 ERC-777 calls `tokensReceived` on the recipient after a send. The hook is public, so a fake token can invoke it and credit a deposit. Require `msg.sender == token` (or an `onlyToken` modifier). Checking the operator is not enough: the fake token chooses that address. A hook that only returns stays quiet.
 
@@ -3508,7 +3508,7 @@ contract Vault {
 
 ## A076: Strict `==` against the contract's own balance
 
-Severity: **MEDIUM**
+Severity: **MEDIUM** | Confidence: **MEDIUM**
 
 Anyone can raise a contract's balance: tokens can be sent to any address, and `selfdestruct` pushes ETH in even without a `receive`. One donated wei makes `balance == expected` false for good, so a check that gates a withdrawal or a phase change locks up. Compare tracked accounting, or use `>=`. A before/after comparison in the same function and a comparison with zero stay quiet.
 
