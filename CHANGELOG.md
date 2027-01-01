@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01
+- A009 reads what a modifier does instead of trusting its name. An `onlyOwner` that checks nothing, compares `msg.sender` with itself or rejects the owner is reported, with the modifier named in the message. `onlymanyowners`, `onlywizard` and any other name are fine when the code checks the caller. Checks in helpers, base contracts in the same file, OpenZeppelin's `_checkRole(role, _msgSender())` style, recovered signers and `caller()` in assembly are followed too.
+- A009 finds the variable that guards a contract by how it is used, so the left-over constructor of Rubixi (`creator = msg.sender`) and Parity's `initWallet`, which sets the owners through a helper, are now reported.
+- A009 no longer reports old-style constructors, `constant` functions, a local named `owner`, burning your own tokens, a mint the caller pays for, or a function that can run only once. On OpenZeppelin, solmate, and Uniswap v2 and v3 it went from 59 findings to 30, and all but one of those are in mocks and tests. On smartbugs-curated it went from 57 to 26, and it finds 12 of the 21 labelled access control bugs instead of 9.
+
 ## 2026-12-30
 - Comments are stripped once before any rule runs, so a `tx.origin` or `delegatecall` that lives only in a `//` or `/* */` comment is no longer flagged. A `//` inside a string (a URL, for example) is left alone, and the report still prints the original line.
 - Rules no longer each skip comments on their own. That had missed block comments and skipped real code that shared a line with `/* ... */`.

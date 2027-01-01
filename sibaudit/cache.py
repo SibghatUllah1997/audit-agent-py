@@ -22,7 +22,7 @@ from pathlib import Path
 from . import __version__
 
 CACHE_FORMAT = 1
-DETECTOR_MODULES = ("calls.py", "reentrancy.py", "scanner.py", "source.py")
+DETECTOR_MODULES = ("access.py", "calls.py", "reentrancy.py", "scanner.py", "source.py")
 
 
 def content_hash(data: bytes) -> str:

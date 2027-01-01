@@ -9,6 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from .access import Routine, open_to_anyone
 from .cache import CachedFinding, ScanCache, content_hash
 from .calls import iter_low_level_calls, result_is_checked
 from .directives import parse_ignore_file
@@ -798,32 +799,54 @@ def _detect_block_timestamp_usage(
 def _detect_missing_access_control(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
-    # Heuristic: public/external functions that look privileged (by name or body)
-    # and have no obvious modifier or msg.sender check.
-    severity = "HIGH"
-    for func in _iter_functions(lines):
-        if ignore_next_lines and func.start_line in ignore_next_lines:
+    # See access.py for what is sensitive and what counts as a check on the caller.
+    source = "\n".join(lines)
+    offsets = _line_offsets(source)
+    contracts = list(_iter_contracts(lines))
+    root_of = _family_roots(contracts)
+
+    def owner_of(line: int) -> _ContractInfo | None:
+        return next((c for c in contracts if c.start_line <= line <= c.end_line), None)
+
+    def is_entry(func: _FunctionInfo) -> bool:
+        contract = owner_of(func.start_line)
+        # Before 0.5 a function named after its contract was the constructor.
+        is_constructor = contract is not None and contract.name == func.name
+        return not (
+            is_constructor
+            or func.is_view_or_pure
+            or func.visibility in {"internal", "private"}
+            or re.search(r"\)[^{]*\bconstant\b", func.header)
+        )
+
+    def routine(info: _FunctionInfo | _ModifierInfo) -> Routine:
+        is_modifier = isinstance(info, _ModifierInfo)
+        return Routine(
+            name=info.name,
+            start=offsets[info.start_line - 1],
+            end=offsets[info.end_line - 1] + len(lines[info.end_line - 1]),
+            modifiers=() if is_modifier else info.modifiers,
+            is_modifier=is_modifier,
+            is_entry=not is_modifier and is_entry(info),
+        )
+
+    def family_of(item: Routine) -> str:
+        contract = owner_of(bisect_right(offsets, item.start))
+        return root_of[contract.name] if contract else ""
+
+    items = [routine(info) for info in (*_iter_functions(lines), *_iter_modifiers(lines))]
+    for offset, modifier in open_to_anyone(source, items, family_of):
+        line_no = bisect_right(offsets, offset)
+        if ignore_next_lines and line_no in ignore_next_lines:
             continue
-        if func.is_view_or_pure:
-            continue
-        if func.visibility in {"internal", "private"}:
-            continue
-        body = "\n".join(lines[func.start_line - 1 : func.end_line])
-        name_hit = func.name.lower() in SENSITIVE_FUNC_NAMES
-        body_hit = bool(SENSITIVE_BODY_PATTERN.search(body))
-        if not name_hit and not body_hit:
-            continue
-        if ACCESS_MODIFIER_PATTERN.search(func.header):
-            continue
-        if SENDER_GUARD_PATTERN.search(body):
-            continue
+        reason = f'; modifier "{modifier}" does not restrict the caller' if modifier else ""
         yield Finding(
             file_path=file_path,
-            line_number=func.start_line,
+            line_number=line_no,
             code="A009",
-            severity=severity,
-            message="Sensitive function appears to lack access control (heuristic).",
-            line_text=lines[func.start_line - 1].rstrip(),
+            severity="HIGH",
+            message=f"Sensitive function appears to lack access control{reason} (heuristic).",
+            line_text=lines[line_no - 1].rstrip(),
         )
 
 

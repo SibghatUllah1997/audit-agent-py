@@ -54,7 +54,7 @@ class Function:
 
 
 @dataclass(frozen=True)
-class _Write:
+class Write:
     root: str
     start: int
     done: int
@@ -63,11 +63,11 @@ class _Write:
 
 
 @dataclass
-class _Body:
+class Body:
     text: str
     # local name -> storage variable it points at, or None for a plain local
     locals: dict[str, str | None] = field(default_factory=dict)
-    writes: list[_Write] = field(default_factory=list)
+    writes: list[Write] = field(default_factory=list)
     # (offset where the call has happened, offset to report)
     calls: list[tuple[int, int]] = field(default_factory=list)
     helpers: list[tuple[str, int, int]] = field(default_factory=list)
@@ -80,7 +80,7 @@ def _root_of(text: str, start: int, end: int) -> tuple[str, bool]:
     return (match.group(0), match.end() < len(expr)) if match else ("", False)
 
 
-def _statement_end(text: str, index: int) -> int:
+def statement_end(text: str, index: int) -> int:
     depth = 0
     for offset in range(index, len(text)):
         char = text[offset]
@@ -106,14 +106,14 @@ def _find_locals(text: str) -> dict[str, str | None]:
         if "storage" in match.group("where") or kind == "var":
             after = skip_space(text, match.end())
             if text.startswith("=", after):
-                points_at = _root_of(text, after + 1, _statement_end(text, after + 1))[0] or None
+                points_at = _root_of(text, after + 1, statement_end(text, after + 1))[0] or None
             elif "storage" in match.group("where"):
                 points_at = match.group("name")
         found[match.group("name")] = found.get(points_at or "", points_at)
     return found
 
 
-def _storage_root(body: _Body, name: str, has_suffix: bool) -> str | None:
+def _storage_root(body: Body, name: str, has_suffix: bool) -> str | None:
     if not name:
         return None
     if name not in body.locals:
@@ -122,13 +122,13 @@ def _storage_root(body: _Body, name: str, has_suffix: bool) -> str | None:
     return body.locals[name] if has_suffix else None
 
 
-def _find_writes(body: _Body) -> Iterator[_Write]:
+def _find_writes(body: Body) -> Iterator[Write]:
     text = body.text
 
-    def write(start: int, end: int, done: int, keeps: bool, value: str = "") -> Iterator[_Write]:
+    def write(start: int, end: int, done: int, keeps: bool, value: str = "") -> Iterator[Write]:
         root = _storage_root(body, *_root_of(text, start, end))
         if root:
-            yield _Write(root, start, done, keeps, value)
+            yield Write(root, start, done, keeps, value)
 
     for match in ASSIGN_PATTERN.finditer(text):
         operator = match.start()
@@ -139,7 +139,7 @@ def _find_writes(body: _Body) -> Iterator[_Write]:
         last = skip_space_back(text, operator)
         if last < 0:
             continue
-        done = _statement_end(text, match.end())
+        done = statement_end(text, match.end())
         value = text[match.end() : done].strip()
         if text[last] == ")":
             opened = match_backward(text, last)
@@ -159,9 +159,9 @@ def _find_writes(body: _Body) -> Iterator[_Write]:
             yield from write(postfix_start(text, last + 1), last + 1, match.end(), True)
         else:
             start = skip_space(text, match.end())
-            yield from write(start, _statement_end(text, start), match.end(), True)
+            yield from write(start, statement_end(text, start), match.end(), True)
     for match in DELETE_PATTERN.finditer(text):
-        done = _statement_end(text, match.end())
+        done = statement_end(text, match.end())
         yield from write(match.end(), done, done, False)
     for match in ARRAY_CHANGE_PATTERN.finditer(text):
         yield from write(postfix_start(text, match.start()), match.start() + 1, match.end(), True)
@@ -174,9 +174,9 @@ def _hands_over_control(kind: str, is_token_method: bool) -> bool:
     return kind not in {"transfer", "send"} or is_token_method
 
 
-def _read_body(text: str) -> _Body:
+def read_body(text: str) -> Body:
     opened = text.find("{")
-    body = _Body(text=text, locals=_find_locals(text))
+    body = Body(text=text, locals=_find_locals(text))
     body.writes = list(_find_writes(body))
     for call in iter_low_level_calls(text):
         if _hands_over_control(call.kind, call.is_token_method):
@@ -188,7 +188,7 @@ def _read_body(text: str) -> _Body:
     return body
 
 
-def _enclosing_blocks(text: str, offset: int) -> list[tuple[int, int]]:
+def enclosing_blocks(text: str, offset: int) -> list[tuple[int, int]]:
     """Braced blocks around `offset`, innermost first, without the function body."""
     opened: list[int] = []
     for index in range(offset):
@@ -200,7 +200,7 @@ def _enclosing_blocks(text: str, offset: int) -> list[tuple[int, int]]:
     return blocks[::-1]
 
 
-def _leaves_function(text: str) -> bool:
+def leaves_function(text: str) -> bool:
     depth = 0
     for match in re.finditer(r"[{}]|\b(?:return|revert|throw)\b", text):
         if match.group(0) == "{":
@@ -222,16 +222,16 @@ def _else_end(text: str, index: int) -> int | None:
     if condition:
         index = skip_space(text, (match_forward(text, condition.end()) or index) + 1)
     end = match_forward(text, index) if text.startswith("{", index) else None
-    end = (_statement_end(text, index) if end is None else end) + 1
+    end = (statement_end(text, index) if end is None else end) + 1
     return (_else_end(text, end) or end) if condition else end
 
 
 def _can_follow(text: str, call_end: int, write_start: int) -> bool:
     """False when no single run makes the call and then reaches the write."""
-    for _, end in _enclosing_blocks(text, call_end):
+    for _, end in enclosing_blocks(text, call_end):
         if write_start < end:
             return True
-        if _leaves_function(text[call_end:end]):
+        if leaves_function(text[call_end:end]):
             return False
         branch_end = _else_end(text, end + 1)
         if branch_end is not None and write_start < branch_end:
@@ -242,13 +242,13 @@ def _can_follow(text: str, call_end: int, write_start: int) -> bool:
 class _Contract:
     """Follows calls to functions defined in the same file."""
 
-    def __init__(self, bodies: dict[str, list[_Body]]) -> None:
+    def __init__(self, bodies: dict[str, list[Body]]) -> None:
         self.bodies = bodies
 
-    def _reachable(self, name: str) -> list[_Body]:
+    def _reachable(self, name: str) -> list[Body]:
         seen = {name}
         queue = [name]
-        bodies: list[_Body] = []
+        bodies: list[Body] = []
         while queue:
             for body in self.bodies.get(queue.pop(), ()):
                 bodies.append(body)
@@ -273,7 +273,7 @@ class _Contract:
         }
 
 
-def _has_inline_lock(body: _Body, call_end: int) -> bool:
+def _has_inline_lock(body: Body, call_end: int) -> bool:
     """`require(!busy); busy = true; call; busy = false;`"""
     before = {w.root: w for w in body.writes if w.done <= call_end}
     after = {w.root: w for w in body.writes if w.done > call_end}
@@ -288,7 +288,7 @@ def _has_inline_lock(body: _Body, call_end: int) -> bool:
     return False
 
 
-def _names_read_before(body: _Body, offset: int) -> set[str]:
+def _names_read_before(body: Body, offset: int) -> set[str]:
     overwritten = {write.start for write in body.writes if not write.keeps_old_value}
     names: set[str] = set()
     for match in NAME_PATTERN.finditer(body.text, max(body.text.find("{"), 0), offset):
@@ -310,8 +310,8 @@ def stale_state_calls(
     `source` has comments and strings blanked. `family_of` tells which functions can
     call each other by name, so two contracts in one file are not mixed up.
     """
-    bodies = [(f, _read_body(source[f.start : f.end])) for f in functions]
-    families: dict[int | str, dict[str, list[_Body]]] = {}
+    bodies = [(f, read_body(source[f.start : f.end])) for f in functions]
+    families: dict[int | str, dict[str, list[Body]]] = {}
     for function, body in bodies:
         families.setdefault(family_of(function), {}).setdefault(function.name, []).append(body)
 

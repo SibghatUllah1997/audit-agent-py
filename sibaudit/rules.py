@@ -305,7 +305,14 @@ RULES: tuple[Rule, ...] = (
         title="Sensitive function that appears to lack access control",
         rationale=(
             "Functions such as `mint`, `setOwner` or `withdrawAll` change who owns what. "
-            "Without a modifier or `msg.sender` check anyone can call them."
+            "Without a check on the caller anyone can call them.\n\n"
+            "A `selfdestruct`, a `delegatecall` and a write to a variable that decides who "
+            "may call something count as well, also when a helper does it. If one function "
+            "requires `msg.sender == creator`, setting `creator` needs a check.\n\n"
+            "Modifiers and helpers in the same file are read, so an empty `onlyOwner` is no "
+            "check and any name is fine when the code compares the caller. A name is "
+            "believed only when its code is in another file. A balance, a zero address or "
+            "`tx.origin` does not restrict the caller."
         ),
         flagged=_sol(
             """

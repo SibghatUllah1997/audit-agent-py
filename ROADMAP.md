@@ -220,7 +220,7 @@ Accuracy before more rules. The list stops at A076 until the rules already here 
 - [x] Day 113: Parse low-level calls as expressions (options, old `.value().gas()` form, several lines) and follow the success flag through the function (A002)
 - [x] Day 114: Rebuild A008 on read, call, write order for each storage variable, through internal functions, and score both rules on smartbugs-curated in CI
 - [x] Drop the line-by-line comment handling: every rule reads the same comment-free source
-- [ ] A009: resolve modifiers and inherited checks instead of matching names
+- [x] A009: resolve modifiers and inherited checks instead of matching names
 - [ ] A007: only arithmetic on values a caller can choose
 - [ ] Give each finding a confidence, and keep style rules (A006, A017, A023) out of the default run
 - [ ] Follow imports, so a base contract in another file counts
