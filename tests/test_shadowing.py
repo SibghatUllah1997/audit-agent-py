@@ -82,3 +82,58 @@ def test_initialised_state_variable_is_still_tracked(tmp_path: Path) -> None:
     write(tmp_path, "A.sol", code)
     findings = [f for f in scan_paths([str(tmp_path)]) if f.code == "A005"]
     assert len(findings) == 1 and '"fee"' in findings[0].message
+
+
+def _shadowed(tmp_path: Path, code: str) -> list[str]:
+    write(tmp_path, "S.sol", "pragma solidity ^0.8.20;\n" + code)
+    return [f.line_text.strip() for f in scan_paths([str(tmp_path)]) if f.code == "A005"]
+
+
+def test_named_mapping_keys_are_not_variables(tmp_path: Path) -> None:
+    code = """contract C {
+    mapping(address owner => mapping(uint id => bool)) public approvals;
+    function f(address owner) external {}
+    function g(bool approvals) external {}
+}
+"""
+    assert _shadowed(tmp_path, code) == ["function g(bool approvals) external {}"]
+
+
+def test_only_variables_the_contract_can_see(tmp_path: Path) -> None:
+    code = """contract Base {
+    uint seen;
+    uint private hidden;
+}
+contract Other {
+    uint other;
+}
+contract C is Base {
+    function f(uint hidden) external {}
+    function g(uint other) external {}
+    function h(uint seen) external {}
+}
+"""
+    assert _shadowed(tmp_path, code) == ["function h(uint seen) external {}"]
+
+
+def test_declarations_over_several_lines(tmp_path: Path) -> None:
+    code = """interface I {
+    event Voted(
+        address voter,
+        uint id
+    );
+    error Stale(
+        uint id);
+    function vote(
+        uint id
+    ) external;
+    function state(uint id) external;
+}
+contract C {
+    mapping(uint => uint)
+        internal
+        votes;
+    function f(uint votes) external {}
+}
+"""
+    assert _shadowed(tmp_path, code) == ["function f(uint votes) external {}"]

@@ -557,6 +557,12 @@ Comments
 
 Comments are stripped once per file, then every rule reads that same source. A pattern that exists only in a `//` or `/* ... */` comment is not a finding. A `//` inside a string, such as a URL, is not a comment. Text inside a string is not code either: `require(ok, "tx.origin is banned")` is not a use of `tx.origin`. The few rules that check a literal, such as an EIP-712 type string, still read it. Reports still print the original line, including any trailing comment.
 
+Base contracts in other files
+
+An `onlyOwner` that lives in `Owned.sol` is read there. When a contract inherits from one in another file, sibaudit follows the import and the rules see the code of that base, and of its bases. That works for relative paths, `remappings.txt`, `remappings` in `foundry.toml`, `node_modules`, and `lib`. Nothing is downloaded: run `forge install` or `npm install` first, or the rules only have the name of a modifier to go by. Findings are still reported in the file they are in, so a problem in `Owned.sol` shows up when `Owned.sol` is scanned.
+
+With `--cache`, a file is scanned again when one of its bases changes.
+
 Ignoring one line
 
 Add the following directive on a line to ignore the very next line (for all rules):

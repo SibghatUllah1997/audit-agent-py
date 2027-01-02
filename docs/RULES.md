@@ -223,7 +223,7 @@ contract Lottery {
 
 Severity: **MEDIUM** | Confidence: **MEDIUM**
 
-Before 0.8 integer math wraps silently on overflow and underflow. Use SafeMath or upgrade the compiler so overflows revert. The rule follows the numbers a caller passes in, also into internal functions of the same file, and reports `+`, `-` and `*` on one that nothing limits. A check before or after the operation, SafeMath, a type too small to fill the result, and a function only the owner can call keep it quiet.
+Before 0.8 integer math wraps silently on overflow and underflow. Use SafeMath or upgrade the compiler so overflows revert. The rule follows the numbers a caller passes in, also into internal functions of its bases, and reports `+`, `-` and `*` on one that nothing limits. A check before or after the operation, SafeMath, a type too small to fill the result, and a function only the owner can call keep it quiet.
 
 Flagged:
 
@@ -257,7 +257,7 @@ contract Adder {
 
 Severity: **HIGH** | Confidence: **HIGH**
 
-If storage is updated after an external call, the callee can re-enter while the old state is still visible, for example to withdraw twice. Update state first (checks-effects-interactions). The rule needs a variable that is read before the call and first written after it, follows internal functions in the same file, and stays quiet behind a reentrancy guard.
+If storage is updated after an external call, the callee can re-enter while the old state is still visible, for example to withdraw twice. Update state first (checks-effects-interactions). The rule needs a variable that is read before the call and first written after it, follows internal functions of the contract and its bases, and stays quiet behind a reentrancy guard.
 
 Flagged:
 
@@ -303,7 +303,7 @@ Functions such as `mint`, `setOwner` or `withdrawAll` change who owns what. With
 
 A `selfdestruct`, a `delegatecall` and a write to a variable that decides who may call something count as well, also when a helper does it. If one function requires `msg.sender == creator`, setting `creator` needs a check.
 
-Modifiers and helpers in the same file are read, so an empty `onlyOwner` is no check and any name is fine when the code compares the caller. A name is believed only when its code is in another file. A balance, a zero address or `tx.origin` does not restrict the caller.
+Modifiers and helpers are read, also in an imported base, so an empty `onlyOwner` is no check and any name is fine when the code compares the caller. A name is believed only when its code can't be found. A balance, a zero address or `tx.origin` does not restrict the caller.
 
 Flagged:
 

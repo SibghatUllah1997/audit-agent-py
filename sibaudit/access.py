@@ -3,7 +3,7 @@
 A modifier is worth what it does, not what it is called. So for every sensitive step
 the question is which condition on the caller has to hold to get there. The condition
 may sit in the function, in a modifier, or in a function either of them calls. A name
-such as `onlyOwner` is believed only when its code is not in the scanned file.
+such as `onlyOwner` is believed only when its code can't be found.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ DESTRUCT_PATTERN = re.compile(r"(?<![\w.$])(?:selfdestruct|suicide)\s*\(")
 IF_PATTERN = re.compile(r"\bif\s*(?=\()")
 REQUIRE_PATTERN = re.compile(r"(?<![\w.$])(?:require|assert)\s*(?=\()")
 CALL_PATTERN = re.compile(r"(?<![\w$.])(?P<name>[A-Za-z_$][\w$]*)\s*(?=\()")
-MEMBER_CHECK_PATTERN = re.compile(r"\.\s*(?P<name>[A-Za-z_$][\w$]*)\s*(?=\()")
+MEMBER_CALL_PATTERN = re.compile(r"\.\s*(?P<name>[A-Za-z_$][\w$]*)\s*(?=\()")
 EVENT_PATTERN = re.compile(r"\bemit\s+[^;]*;")
 COMPARE_PATTERN = re.compile(r"==|!=|<=|>=|(?<!<)<(?!<)|(?<!>)>(?!>)")
 CODE_CHECK_PATTERN = re.compile(r"\.\s*code(?:hash)?\b|\bisContract\b|\bextcodesize\b")
@@ -321,7 +321,7 @@ class _Family:
                 match.group("name"), text[match.end() + 1 : closed], code
             ):
                 yield _Check(*self._scope(code, match.start()))
-        for match in MEMBER_CHECK_PATTERN.finditer(text, code.opened):
+        for match in MEMBER_CALL_PATTERN.finditer(text, code.opened):
             closed = match_forward(text, match.end())
             if (
                 closed is not None
@@ -364,6 +364,29 @@ class _Family:
             spots = [m.start() for m in PLACEHOLDER_PATTERN.finditer(code.text, code.opened)]
             if all(self.is_protected(code, spot) for spot in spots):
                 return True
+            if TRUSTED_MODIFIER_PATTERN.fullmatch(name) and self._asks_elsewhere(code):
+                return True
+        return False
+
+    def _asks_elsewhere(self, code: _Code, depth: int = 0) -> bool:
+        """The caller is handed to another contract, which may well say no."""
+        for match in MEMBER_CALL_PATTERN.finditer(code.text, code.opened):
+            closed = match_forward(code.text, match.end())
+            if closed is not None and self._depends_on_sender(
+                code.text[match.end() + 1 : closed], code
+            ):
+                return True
+        if depth >= MAX_DEPTH:
+            return False
+        for match in CALL_PATTERN.finditer(code.text, code.opened):
+            closed = match_forward(code.text, match.end())
+            known = self.functions.get(match.group("name"), [])
+            passed = code.text[match.end() + 1 : closed] if closed else ""
+            if any(
+                self._asks_elsewhere(target, depth + 1)
+                for target in self._with_arguments(known, passed, code)
+            ):
+                return True
         return False
 
     def is_protected(self, code: _Code, spot: int) -> bool:
@@ -376,13 +399,34 @@ class _Family:
         written = {write.root for write in self._all_writes(code)}
         places = [code, *(m for name in code.item.modifiers for m in self.modifiers.get(name, ()))]
         for place in places:
-            written |= {write.root for write in place.body.writes}
-        for place in places:
-            for condition, holds in self._conditions(place):
-                for part in _split_logic(_strip(condition)):
-                    if _first_name_if_unset(part, holds) in written:
-                        return True
-        return False
+            for write in place.body.writes:
+                # `$._initialized = 1` in namespaced storage counts by its member
+                name, rest = _lvalue(place.text, write.start)
+                written |= {write.root, name + rest}
+        return any(
+            not written.isdisjoint(self._unset_names(condition, holds, place))
+            for place in places
+            for condition, holds in self._conditions(place)
+        )
+
+    def _unset_names(
+        self, condition: str, holds: bool, code: _Code, depth: int = 0
+    ) -> Iterator[str]:
+        """What has no value yet when `condition` is `holds`, also through a local."""
+        for part in _split_logic(_strip(condition)):
+            name = _name_if_unset(part, holds)
+            if name:
+                yield name.partition(".")[0]
+                yield name
+            plain = part.lstrip("!").strip()
+            for local, wanted in ((plain, holds != part.startswith("!")), (name, False)):
+                value = code.values.get(local) if local else None
+                if value is None or depth >= MAX_DEPTH:
+                    continue
+                if re.fullmatch(r"[\w$]+(?:\s*\.\s*[\w$]+)+", value) and not wanted:
+                    yield re.sub(r"\s", "", value)  # a local copy of the variable
+                else:
+                    yield from self._unset_names(value, wanted, code, depth + 1)
 
     def _conditions(self, code: _Code) -> Iterator[tuple[str, bool]]:
         text = code.text
@@ -494,7 +538,7 @@ class _Family:
         return False
 
 
-def _first_name_if_unset(text: str, holds: bool) -> str:
+def _name_if_unset(text: str, holds: bool) -> str:
     """`owner` for a condition that is met only while `owner` has no value yet."""
     while text.startswith("!") and not text.startswith("!="):
         holds = not holds
@@ -510,8 +554,8 @@ def _first_name_if_unset(text: str, holds: bool) -> str:
         unset = holds if operator == "==" else not holds
         if operator not in {"==", "!=", ">"}:
             return ""
-    match = re.fullmatch(r"([A-Za-z_$][\w$]*)(?:\s*\.\s*[\w$]+)*", text)
-    return match.group(1) if match and unset else ""
+    is_place = re.fullmatch(r"[A-Za-z_$][\w$]*(?:\s*\.\s*[\w$]+)*", text)
+    return re.sub(r"\s", "", text) if is_place and unset else ""
 
 
 def _read(source: str, item: Routine) -> _Code:

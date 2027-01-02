@@ -223,6 +223,6 @@ Accuracy before more rules. The list stops at A076 until the rules already here 
 - [x] A009: resolve modifiers and inherited checks instead of matching names
 - [x] A007: only arithmetic on values a caller can choose
 - [x] Give each finding a confidence, and keep style rules (A006, A017, A023) out of the default run
-- [ ] Follow imports, so a base contract in another file counts
+- [x] Follow imports, so a base contract in another file counts
 
 Later: A077, a low-level call that copies all returndata with no size cap (returndata bomb).

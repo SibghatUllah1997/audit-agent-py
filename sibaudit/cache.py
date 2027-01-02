@@ -5,6 +5,10 @@ cache stores the findings for each file next to a SHA-256 of its bytes, so a
 file whose hash still matches is answered from the cache instead of running
 every detector again.
 
+A finding can also depend on a base contract in another file. Each entry lists the
+files that were read for that, and the places where an import was looked for and not
+found, so changing `Ownable.sol` scans the contracts that inherit from it again.
+
 The whole cache is tied to a ruleset key (package version plus a hash of the
 detector sources). Upgrading sibaudit or editing a detector changes the key and
 the old entries are ignored, so a stale cache can never hide a new rule.
@@ -16,15 +20,18 @@ import hashlib
 import json
 import os
 import tempfile
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
+from .imports import file_digest
 
 CACHE_FORMAT = 1
 DETECTOR_MODULES = (
     "access.py",
     "calls.py",
+    "imports.py",
     "overflow.py",
     "reentrancy.py",
     "scanner.py",
@@ -84,9 +91,18 @@ class ScanCache:
         cache.entries = raw["files"]
         return cache
 
-    def get(self, file_path: Path, digest: str) -> list[CachedFinding] | None:
+    def get(
+        self,
+        file_path: Path,
+        digest: str,
+        digest_of: Callable[[str], str] = file_digest,
+    ) -> list[CachedFinding] | None:
         entry = self.entries.get(_key_for(file_path))
-        if not isinstance(entry, dict) or entry.get("sha256") != digest:
+        if (
+            not isinstance(entry, dict)
+            or entry.get("sha256") != digest
+            or any(digest_of(path) != was for path, was in entry.get("depends_on", {}).items())
+        ):
             self.misses += 1
             return None
         try:
@@ -97,11 +113,17 @@ class ScanCache:
         self.hits += 1
         return found
 
-    def put(self, file_path: Path, digest: str, findings: list[CachedFinding]) -> None:
-        self.entries[_key_for(file_path)] = {
-            "sha256": digest,
-            "findings": [vars(f) for f in findings],
-        }
+    def put(
+        self,
+        file_path: Path,
+        digest: str,
+        findings: list[CachedFinding],
+        depends_on: Mapping[str, str] | None = None,
+    ) -> None:
+        entry = {"sha256": digest, "findings": [vars(f) for f in findings]}
+        if depends_on:
+            entry["depends_on"] = dict(depends_on)
+        self.entries[_key_for(file_path)] = entry
         self._dirty = True
 
     def prune_missing(self) -> None:

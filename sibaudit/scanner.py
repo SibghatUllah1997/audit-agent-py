@@ -14,6 +14,7 @@ from .cache import CachedFinding, ScanCache, content_hash
 from .calls import iter_low_level_calls, result_is_checked
 from .directives import parse_ignore_file
 from .globs import is_selected
+from .imports import Bases, Imports, file_digest
 from .overflow import arithmetic_open_to_callers
 from .reentrancy import Function, stale_state_calls
 from .source import code_only_lines, without_comments
@@ -36,6 +37,13 @@ BOOL_ASSIGN_PATTERN = re.compile(
     re.IGNORECASE,
 )
 SELFDESTRUCT_OR_SUICIDE_PATTERN = re.compile(r"\b(?:selfdestruct|suicide)\s*\(", re.IGNORECASE)
+NOT_A_VARIABLE_PATTERN = re.compile(
+    r"\b(?:function|event|struct|enum|modifier|using|error|constructor|import)\b"
+)
+VARIABLE_KEYWORDS = frozenset(
+    "public private internal external constant immutable memory calldata storage payable view"
+    " pure virtual override".split()
+)
 TIMESTAMP_PATTERN = re.compile(r"\b(?:block\.timestamp|now)\b")
 EXTERNAL_INTERACTION_PATTERN = re.compile(
     r"\.(?:call|delegatecall|callcode|transfer|send)\s*(?:\{[^}]*\})?\s*\(",
@@ -689,96 +697,70 @@ def _detect_selfdestruct_or_suicide(
             )
 
 
+def _state_variables(lines: list[str], contract: _ContractInfo) -> dict[str, bool]:
+    """Names declared at the top level of a contract, and whether each is private."""
+    found: dict[str, bool] = {}
+    source = "\n".join(lines[contract.start_line - 1 : contract.end_line])
+    statement: list[str] = []
+    depth = 0
+    for char in source[source.find("{") :]:
+        depth += (char == "{") - (char == "}")
+        if depth != 1 or char in "{}":
+            if depth == 1:
+                statement = []
+            continue
+        if char != ";":
+            statement.append(char)
+            continue
+        # The name is the last word before `=`, and `=>` belongs to a mapping.
+        declaration = re.split(r"=(?!>)", "".join(statement), maxsplit=1)[0]
+        statement = []
+        words = re.findall(r"[A-Za-z_]\w*", declaration)
+        if (
+            len(words) > 1
+            and words[-1] not in VARIABLE_KEYWORDS
+            and not NOT_A_VARIABLE_PATTERN.search(declaration)
+        ):
+            found[words[-1]] = "private" in words
+    return found
+
+
 def _detect_state_var_shadowing(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
-    # Heuristic: collect state variable names declared at contract scope, then
-    # flag any function parameter that reuses the same identifier. Only lines at
-    # the top level of a contract body count as declarations; statements inside
-    # functions or modifiers (e.g. `balances[to] += amount;`) are not state.
-    severity = "LOW"
-    state_vars: set[str] = set()
-    in_contract = False
-    brace_depth = 0
-
-    # First pass: gather state variables
-    for raw in lines:
-        line = raw.strip()
-        depth_before = brace_depth
-        brace_depth += raw.count("{")
-        brace_depth -= raw.count("}")
-        if CONTRACT_DECL_PATTERN.match(line):
-            in_contract = True
-            continue
-        if in_contract and depth_before == 1 and ";" in raw:
-            lower = line.lower()
-            if any(
-                k in lower
-                for k in (
-                    "function ",
-                    "event ",
-                    "struct ",
-                    "enum ",
-                    "modifier ",
-                    "using ",
-                    "error ",
-                )
-            ):
-                continue
-            # The declared name is the last identifier before `=` or `;`.
-            declaration = re.split(r"=|;", raw, maxsplit=1)[0]
-            identifiers = re.findall(r"[A-Za-z_]\w*", declaration)
-            if identifiers:
-                candidate = identifiers[-1]
-                # Basic guard: avoid common qualifiers accidentally captured
-                if candidate not in {
-                    "public",
-                    "private",
-                    "internal",
-                    "external",
-                    "constant",
-                    "immutable",
-                    "memory",
-                    "calldata",
-                    "storage",
-                    "payable",
-                    "view",
-                    "pure",
-                    "virtual",
-                    "override",
-                }:
-                    state_vars.add(candidate)
-        if in_contract and brace_depth <= 0:
-            in_contract = False
-
-    # Second pass: check function parameter lists
+    # Heuristic: a function parameter with the name of a state variable of the same
+    # contract, or of a base contract that lets it see the variable.
+    contracts = list(_iter_contracts(lines))
+    by_name = {contract.name: contract for contract in contracts}
+    declared = {contract.name: _state_variables(lines, contract) for contract in contracts}
     # Match the first parenthesised list (inputs), not a later `returns (...)`.
     func_sig = re.compile(r"\bfunction\b[^({;]*\((?P<params>[^)]*)\)")
-    for idx, raw in enumerate(lines, start=1):
-        if ignore_next_lines and idx in ignore_next_lines:
+    for contract in contracts:
+        visible = set(declared[contract.name])
+        for base in _contract_family_names(contract, by_name) - {contract.name}:
+            variables = declared.get(base, {})
+            visible |= {name for name, is_private in variables.items() if not is_private}
+        if not visible:
             continue
-        m = func_sig.search(raw)
-        if not m:
-            continue
-        params = m.group("params")
-        for part in params.split(","):
-            part = part.strip()
-            if not part:
+        for idx in range(contract.start_line, contract.end_line + 1):
+            if ignore_next_lines and idx in ignore_next_lines:
                 continue
-            identifiers = re.findall(r"[A-Za-z_]\w*", part)
-            if len(identifiers) < 2:
-                # A type with no name, as in `function id(uint256) external`.
+            raw = lines[idx - 1]
+            m = func_sig.search(raw)
+            if not m:
                 continue
-            candidate = identifiers[-1]
-            if candidate in state_vars:
-                yield Finding(
-                    file_path=file_path,
-                    line_number=idx,
-                    code="A005",
-                    severity=severity,
-                    message=f'Function parameter "{candidate}" shadows a state variable.',
-                    line_text=raw.rstrip(),
-                )
+            for part in m.group("params").split(","):
+                words = re.findall(r"[A-Za-z_]\w*", part)
+                # One word is a type with no name, as in `function id(uint256) external`.
+                if len(words) >= 2 and words[-1] in visible:
+                    yield Finding(
+                        file_path=file_path,
+                        line_number=idx,
+                        code="A005",
+                        severity="LOW",
+                        message=f'Function parameter "{words[-1]}" shadows a state variable.',
+                        line_text=raw.rstrip(),
+                    )
 
 
 def _detect_block_timestamp_usage(
@@ -7829,7 +7811,15 @@ def scan_paths(
     root_paths = [Path(p).resolve() for p in paths]
     # One slot per file in walk order; cache hits fill theirs right away.
     slots: list[list[Finding] | None] = []
-    pending: list[tuple[int, Path, str, str]] = []
+    pending: list[_Pending] = []
+    imports = Imports()
+    digests: dict[str, str] = {}
+
+    def digest_of(path: str) -> str:
+        if path not in digests:
+            digests[path] = file_digest(path)
+        return digests[path]
+
     for file_path in _iter_solidity_files(root_paths, include, exclude):
         try:
             data = file_path.read_bytes()
@@ -7838,17 +7828,20 @@ def scan_paths(
             continue
         digest = content_hash(data) if cache is not None else ""
         if cache is not None:
-            cached = cache.get(file_path, digest)
+            cached = cache.get(file_path, digest, digest_of)
             if cached is not None:
                 slots.append(_from_cached(file_path, cached))
                 continue
-        pending.append((len(slots), file_path, digest, data.decode("utf-8", errors="ignore")))
+        content = data.decode("utf-8", errors="ignore")
+        bases = imports.bases_for(file_path, content)
+        pending.append(_Pending(len(slots), file_path, digest, content, bases))
         slots.append(None)
 
-    for index, file_path, digest, file_findings in _run_pending(pending, timings, jobs):
+    for item, file_findings in _run_pending(pending, timings, jobs):
         if cache is not None:
-            cache.put(file_path, digest, [_to_cached(f) for f in file_findings])
-        slots[index] = file_findings
+            cached = [_to_cached(f) for f in file_findings]
+            cache.put(item.file_path, item.digest, cached, item.bases.depends_on)
+        slots[item.slot] = file_findings
 
     findings: list[Finding] = []
     for slot in slots:
@@ -7857,36 +7850,52 @@ def scan_paths(
     return findings
 
 
+@dataclass(frozen=True)
+class _Pending:
+    """A file whose findings are not in the cache."""
+
+    slot: int
+    file_path: Path
+    digest: str
+    content: str
+    bases: Bases
+
+
 def _run_pending(
-    pending: list[tuple[int, Path, str, str]],
+    pending: list[_Pending],
     timings: dict[str, float] | None,
     jobs: int,
-) -> Iterator[tuple[int, Path, str, list[Finding]]]:
+) -> Iterator[tuple[_Pending, list[Finding]]]:
     if jobs <= 1 or len(pending) < 2:
-        for index, file_path, digest, content in pending:
-            yield index, file_path, digest, scan_source(content, file_path, timings=timings)
+        for item in pending:
+            yield (
+                item,
+                scan_source(
+                    item.content, item.file_path, timings=timings, bases=item.bases.lines
+                ),
+            )
         return
     want_timings = timings is not None
-    work = [(file_path, content, want_timings) for _, file_path, _, content in pending]
+    work = [(item, want_timings) for item in pending]
     workers = min(jobs, len(pending))
     # Small chunks keep workers busy when file sizes are uneven.
     chunksize = max(1, len(work) // (workers * 4))
     with ProcessPoolExecutor(max_workers=workers) as pool:
         results = pool.map(_scan_one, work, chunksize=chunksize)
-        for (index, file_path, digest, _), (file_findings, file_timings) in zip(
-            pending, results, strict=True
-        ):
+        for item, (file_findings, file_timings) in zip(pending, results, strict=True):
             if timings is not None:
                 for code, elapsed in file_timings.items():
                     timings[code] = timings.get(code, 0.0) + elapsed
-            yield index, file_path, digest, file_findings
+            yield item, file_findings
 
 
-def _scan_one(item: tuple[Path, str, bool]) -> tuple[list[Finding], dict[str, float]]:
+def _scan_one(work: tuple[_Pending, bool]) -> tuple[list[Finding], dict[str, float]]:
     """Worker entry point: scan one file and hand back its own timings."""
-    file_path, content, want_timings = item
+    item, want_timings = work
     file_timings: dict[str, float] | None = {} if want_timings else None
-    file_findings = scan_source(content, file_path, timings=file_timings)
+    file_findings = scan_source(
+        item.content, item.file_path, timings=file_timings, bases=item.bases.lines
+    )
     return file_findings, file_timings or {}
 
 
@@ -7894,10 +7903,14 @@ def scan_source(
     content: str,
     file_path: Path,
     timings: dict[str, float] | None = None,
+    bases: Sequence[str] = (),
 ) -> list[Finding]:
-    """Run every detector on one file's text and apply its ignore directives."""
+    """Run every detector on one file's text and apply its ignore directives.
+
+    `bases` is the code of contracts it inherits from other files, see imports.py.
+    """
     raw_lines = content.splitlines()
-    lines = code_only_lines(raw_lines)
+    lines = [*code_only_lines(raw_lines), *bases]
     file_ignore = parse_ignore_file(raw_lines)
     if file_ignore is not None and not file_ignore.codes:
         # Whole file opted out; skip running any detector.
@@ -7912,7 +7925,9 @@ def scan_source(
     for detector in _DETECTORS:
         view = without_comments(raw_lines) if detector in _READS_STRINGS else lines
         started = time.perf_counter()
-        file_findings.extend(detector(view, file_path, ignore_next_lines))
+        found = detector(view, file_path, ignore_next_lines)
+        # What a rule finds in an imported base is for the scan of that file.
+        file_findings.extend(f for f in found if f.line_number <= len(raw_lines))
         if timings is not None:
             code = _DETECTOR_CODE[detector]
             timings[code] = timings.get(code, 0.0) + time.perf_counter() - started
