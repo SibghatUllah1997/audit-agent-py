@@ -219,11 +219,11 @@ contract Lottery {
 }
 ```
 
-## A007: Unchecked arithmetic in pre-0.8 Solidity
+## A007: Arithmetic a caller can overflow in pre-0.8 Solidity
 
 Severity: **MEDIUM** | Confidence: **MEDIUM**
 
-Before 0.8 integer math wraps silently on overflow and underflow. Use SafeMath or upgrade the compiler so overflows revert.
+Before 0.8 integer math wraps silently on overflow and underflow. Use SafeMath or upgrade the compiler so overflows revert. The rule follows the numbers a caller passes in, also into internal functions of the same file, and reports `+`, `-` and `*` on one that nothing limits. A check before or after the operation, SafeMath, a type too small to fill the result, and a function only the owner can call keep it quiet.
 
 Flagged:
 

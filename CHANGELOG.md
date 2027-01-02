@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02
+- **Changed:** A007 reports arithmetic that a caller can make wrap, not every line with a `+`. It follows the numbers a caller passes in through the function, and into internal functions of the same file, and reports `+`, `-` and `*` on one that nothing holds back. `+=`, `-=` and `*=` count now; they used to be missed.
+- A check before (`require(balance >= amount)`) or after (`require(sum >= amount)`, `assert(c / a == b)`), an early return, SafeMath, a token transfer of the same amount, a type too small to fill the result, and a function only the owner can call keep A007 quiet. The check has to be about the right two values, and a balance that changed in between needs a new one.
+- On smartbugs-curated A007 finds 21 of the 23 labelled overflows instead of 6, with 35 findings in all instead of 288. On Uniswap v2 and v3 it went from 200 findings to 17, of which 15 are in contracts under `test/`. CI now scores it with the other two rules.
+- Added a small parser for function bodies (`sibaudit/syntax.py`) for rules that need to know which branch or which side of an operator a value is on.
+
 ## 2027-01-01
 - **Changed:** every rule has a confidence next to its severity, and findings below MEDIUM are hidden by default. That is A006 (`block.timestamp`), A017 (unnamed numbers), and A023 (floating pragma), which were 2,944 of the 3,967 findings on OpenZeppelin, solmate, and Uniswap v2 and v3. A note on stderr says how many were hidden. `--min-confidence LOW` or `SIBAUDIT_MIN_CONFIDENCE=LOW` brings them back, and naming a rule in `--only` or the config file always shows it. Hidden findings do not fail the run.
 - JSON and NDJSON records have a `confidence` field, SARIF rules have `precision`, and `--list-rules`, `--explain`, and the rule reference show it.

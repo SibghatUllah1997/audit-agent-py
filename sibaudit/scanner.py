@@ -4,16 +4,17 @@ import re
 import time
 import tomllib
 from bisect import bisect_right
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from .access import Routine, open_to_anyone
+from .access import Routine, caller_restrictions, open_to_anyone
 from .cache import CachedFinding, ScanCache, content_hash
 from .calls import iter_low_level_calls, result_is_checked
 from .directives import parse_ignore_file
 from .globs import is_selected
+from .overflow import arithmetic_open_to_callers
 from .reentrancy import Function, stale_state_calls
 from .source import code_only_lines, without_comments
 
@@ -36,9 +37,6 @@ BOOL_ASSIGN_PATTERN = re.compile(
 )
 SELFDESTRUCT_OR_SUICIDE_PATTERN = re.compile(r"\b(?:selfdestruct|suicide)\s*\(", re.IGNORECASE)
 TIMESTAMP_PATTERN = re.compile(r"\b(?:block\.timestamp|now)\b")
-ARITH_EXPR_PATTERN = re.compile(
-    r"(?:[A-Za-z_]\w*|\d+)\s*[\+\-\*\/]\s*(?:[A-Za-z_]\w*|\d+|\()"
-)
 EXTERNAL_INTERACTION_PATTERN = re.compile(
     r"\.(?:call|delegatecall|callcode|transfer|send)\s*(?:\{[^}]*\})?\s*\(",
     re.IGNORECASE,
@@ -587,25 +585,30 @@ def _is_pre_0_8_solidity(lines: list[str]) -> bool:
 def _detect_pre_08_unchecked_arithmetic(
     lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
 ) -> Iterator[Finding]:
+    # See overflow.py for which values a caller controls and what keeps them in range.
     if not _is_pre_0_8_solidity(lines):
         return
-    severity = "MEDIUM"
-    for idx, line in enumerate(lines, start=1):
-        if ignore_next_lines and idx in ignore_next_lines:
+    source = "\n".join(lines)
+    offsets = _line_offsets(source)
+    items, family_of = _routines(lines, offsets, with_views=True)
+    is_restricted = caller_restrictions(source, items, family_of)
+    functions = [item for item in items if not item.is_modifier]
+    found = arithmetic_open_to_callers(source, functions, family_of, is_restricted)
+    for line_no in sorted({bisect_right(offsets, offset) for offset in found}):
+        if ignore_next_lines and line_no in ignore_next_lines:
             continue
-        if line.lstrip().startswith("pragma "):
-            continue
-        if "++" in line or "--" in line:
-            continue
-        if ARITH_EXPR_PATTERN.search(line):
-            yield Finding(
-                file_path=file_path,
-                line_number=idx,
-                code="A007",
-                severity=severity,
-                message="Unchecked arithmetic in pre-0.8 Solidity (overflow/underflow risk).",
-                line_text=line.rstrip(),
-            )
+        yield Finding(
+            file_path=file_path,
+            line_number=line_no,
+            code="A007",
+            severity="MEDIUM",
+            message=(
+                "Arithmetic on a value the caller chooses can overflow or underflow; "
+                "Solidity before 0.8 does not check it."
+            ),
+            line_text=lines[line_no - 1].rstrip(),
+        )
+
 
 def _line_offsets(source: str) -> list[int]:
     offsets = [0]
@@ -796,12 +799,13 @@ def _detect_block_timestamp_usage(
             )
 
 
-def _detect_missing_access_control(
-    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
-) -> Iterator[Finding]:
-    # See access.py for what is sensitive and what counts as a check on the caller.
-    source = "\n".join(lines)
-    offsets = _line_offsets(source)
+def _routines(
+    lines: list[str], offsets: list[int], *, with_views: bool = False
+) -> tuple[list[Routine], Callable[[Routine], str]]:
+    """Functions and modifiers of a file, and which of them can see each other.
+
+    Entry points are what a transaction can call, `with_views` what anyone can call.
+    """
     contracts = list(_iter_contracts(lines))
     root_of = _family_roots(contracts)
 
@@ -812,11 +816,11 @@ def _detect_missing_access_control(
         contract = owner_of(func.start_line)
         # Before 0.5 a function named after its contract was the constructor.
         is_constructor = contract is not None and contract.name == func.name
+        is_view = func.is_view_or_pure or re.search(r"\)[^{]*\bconstant\b", func.header)
         return not (
             is_constructor
-            or func.is_view_or_pure
             or func.visibility in {"internal", "private"}
-            or re.search(r"\)[^{]*\bconstant\b", func.header)
+            or (is_view and not with_views)
         )
 
     def routine(info: _FunctionInfo | _ModifierInfo) -> Routine:
@@ -834,7 +838,16 @@ def _detect_missing_access_control(
         contract = owner_of(bisect_right(offsets, item.start))
         return root_of[contract.name] if contract else ""
 
-    items = [routine(info) for info in (*_iter_functions(lines), *_iter_modifiers(lines))]
+    return [routine(info) for info in (*_iter_functions(lines), *_iter_modifiers(lines))], family_of
+
+
+def _detect_missing_access_control(
+    lines: list[str], file_path: Path, ignore_next_lines: set[int] | None = None
+) -> Iterator[Finding]:
+    # See access.py for what is sensitive and what counts as a check on the caller.
+    source = "\n".join(lines)
+    offsets = _line_offsets(source)
+    items, family_of = _routines(lines, offsets)
     for offset, modifier in open_to_anyone(source, items, family_of):
         line_no = bisect_right(offsets, offset)
         if ignore_next_lines and line_no in ignore_next_lines:

@@ -21,6 +21,7 @@ from sibaudit.scanner import scan_paths
 RULES = {
     "reentrancy": {"A008"},
     "unchecked_low_level_calls": {"A002"},
+    "arithmetic": {"A007"},
 }
 
 

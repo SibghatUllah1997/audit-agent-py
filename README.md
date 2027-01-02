@@ -19,7 +19,7 @@ Rules
 | A004 | HIGH     | `selfdestruct` / `suicide` |
 | A005 | LOW      | Function parameter shadows a state variable (heuristic) |
 | A006 | MEDIUM   | `block.timestamp` / `now` usage |
-| A007 | MEDIUM   | Unchecked arithmetic in pre-0.8 Solidity |
+| A007 | MEDIUM   | Arithmetic a caller can overflow in pre-0.8 Solidity |
 | A008 | HIGH     | External call before the state it relies on is updated (reentrancy) |
 | A009 | HIGH     | Sensitive function that appears to lack access control |
 | A010 | LOW      | Logic that relies on `tx.gasprice` |
@@ -116,14 +116,15 @@ examples/Vulnerable.sol:57: A008 External call before "balances" is updated; the
 
 How accurate is it?
 
-CI scores the two rules that read control flow against [smartbugs-curated](https://github.com/smartbugs/smartbugs-curated), a public set of contracts with the buggy lines labelled:
+CI scores the three rules that read control flow against [smartbugs-curated](https://github.com/smartbugs/smartbugs-curated), a public set of contracts with the buggy lines labelled:
 
 | Rule | Labelled bug | Lines found |
 |------|--------------|-------------|
 | A008 | Reentrancy | 30 of 32 |
 | A002 | Unchecked low-level call | 72 of 75 |
+| A007 | Overflow or underflow | 21 of 23 |
 
-The missed ones are a modifier that calls out through an interface, a payment sent with the 2300 gas stipend, and three `x.call.value(y);` lines with no call at the end. On the OpenZeppelin contracts (commit `2b7bc6f`) the two rules report 2 lines, both in `TimelockController`, which checks the operation again after the call.
+The missed ones are a modifier that calls out through an interface, a payment sent with the 2300 gas stipend, and three `x.call.value(y);` lines with no call at the end. For A007 they are `balanceOf[to] += value` after `balanceOf[from] >= value`, which cannot wrap while the supply fits in a `uint256`, and a payout of `tokens * PRICE` for tokens the caller has. On the OpenZeppelin contracts (commit `2b7bc6f`) A002 and A008 report 2 lines, both in `TimelockController`, which checks the operation again after the call.
 
 Read these numbers for what they are. The set is old, small, and several of its contracts are near copies. It says which bugs are present but not which lines are safe, so it measures missed bugs, not false alarms. The other rules have no score yet, and many of them only look at one line.
 

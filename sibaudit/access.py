@@ -574,3 +574,29 @@ def open_to_anyone(
                 "",
             )
             yield code.item.start, fake
+
+
+def caller_restrictions(
+    source: str,
+    items: Sequence[Routine],
+    family_of: Callable[[Routine], int | str],
+) -> Callable[[int, int], bool]:
+    """Answer "does only a chosen caller get to this offset?" for any function in `items`.
+
+    The answer takes the offset where the function starts and the offset asked about.
+    """
+    families: dict[int | str, list[_Code]] = {}
+    for item in items:
+        families.setdefault(family_of(item), []).append(_read(source, item))
+    known = {
+        code.item.start: (family, code)
+        for codes in families.values()
+        for family in [_Family(codes, source)]
+        for code in codes
+    }
+
+    def is_restricted(start: int, offset: int) -> bool:
+        family, code = known[start]
+        return family.is_protected(code, offset - code.item.start)
+
+    return is_restricted
